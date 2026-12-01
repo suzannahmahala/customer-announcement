@@ -1,23 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { AnimationPanel } from '../components/AnimationPanel'
+import { captionTooSmall, measureCaption } from '../lib/animations/caption'
 import { Field, Section, Segmented, Slider } from '../components/controls'
 import { ExportDialog } from '../components/ExportDialog'
 import { Stage } from '../components/Stage'
 import { hexToRgb } from '../lib/color'
 import { getLogo, getProject, putLogo, updateProject } from '../lib/db'
 import { canExportVideo, renderThumbnail } from '../lib/export'
-import { ACCEPTED_TYPES, isAcceptedFile, logoPalettes, NEUTRAL_PALETTES, lowContrastShare, prepareLogo, type PreparedLogo } from '../lib/logo'
+import { ACCEPTED_TYPES, isAcceptedFile, lowContrastShare, prepareLogo, type PreparedLogo } from '../lib/logo'
 import { loadSampleLogo, SAMPLE_LOGOS } from '../lib/samples'
-import {
-  FORMATS,
-  getFormat,
-  type CaptionSize,
-  type Palette,
-  type ProjectRecord,
-  type Settings,
-} from '../lib/types'
+import { resolveTheme, THEMES } from '../lib/theme'
+import { CAPTION_MAX_LENGTH, FORMATS, getFormat, type CanvasTheme, type ProjectRecord, type Settings } from '../lib/types'
 
 type SaveState = 'saved' | 'saving' | 'error'
+
+const LOGO_SIZE = { min: 0.7, max: 1.3 }
 
 export function Editor() {
   const { id } = useParams<{ id: string }>()
@@ -43,7 +41,6 @@ export function Editor() {
         setNotFound(true)
         return
       }
-      // Prepare the logo before showing anything, so colours are derived in one pass.
       let prepared: PreparedLogo | null = null
       const blob = await getLogo(id)
       if (blob) {
@@ -56,7 +53,7 @@ export function Editor() {
       if (cancelled) return
       setProject(p)
       setLogo(prepared)
-      setSettings(prepared ? withLogoColors(p.settings, prepared) : p.settings)
+      setSettings(p.settings)
       setName(p.name)
       setLogoName(p.logoName)
     })()
@@ -65,12 +62,19 @@ export function Editor() {
     }
   }, [id])
 
+  // What the renderer sees: the name tag falls back to the video name.
+  const renderSettings = useMemo<Settings | null>(
+    () => (settings ? { ...settings, customerName: settings.customerName.trim() || name.trim() } : null),
+    [settings, name],
+  )
+
   // ── Autosave ──
   // Only save after a real change, so opening a video doesn't bump its "edited" time.
   const [logoVersion, setLogoVersion] = useState(0)
   const lastSaved = useRef<string | null>(null)
+  const pendingSave = useRef<(() => void) | null>(null)
   useEffect(() => {
-    if (!id || !settings) return
+    if (!id || !settings || !renderSettings) return
     const key = JSON.stringify([settings, name, logoName, logoVersion])
     if (lastSaved.current === null) lastSaved.current = key
     if (lastSaved.current === key) return
@@ -79,7 +83,7 @@ export function Editor() {
     const save = async () => {
       pendingSave.current = null
       try {
-        const thumbnail = await renderThumbnail(settings, logo)
+        const thumbnail = await renderThumbnail(renderSettings, logo)
         await updateProject(id, { settings, name: name.trim() || 'Untitled', logoName, thumbnail })
         setSaveState('saved')
       } catch {
@@ -89,10 +93,9 @@ export function Editor() {
     pendingSave.current = save
     const t = setTimeout(save, 600)
     return () => clearTimeout(t)
-  }, [id, settings, name, logo, logoName, logoVersion])
+  }, [id, settings, renderSettings, name, logo, logoName, logoVersion])
 
   // Flush an unsaved change when leaving the editor.
-  const pendingSave = useRef<(() => void) | null>(null)
   useEffect(() => () => pendingSave.current?.(), [])
 
   const update = useCallback(<K extends keyof Settings>(key: K, value: Settings[K]) => {
@@ -100,7 +103,7 @@ export function Editor() {
   }, [])
 
   const scaleLogo = useCallback((delta: number) => {
-    setSettings((s) => (s ? { ...s, logoScale: clamp(s.logoScale + delta, 0.2, 0.6) } : s))
+    setSettings((s) => (s ? { ...s, logoSize: clamp(s.logoSize + delta, LOGO_SIZE.min, LOGO_SIZE.max) } : s))
   }, [])
 
   const handleFile = useCallback(
@@ -117,7 +120,6 @@ export function Editor() {
         setLogo(prepared)
         setLogoName(file.name)
         setLogoVersion((v) => v + 1)
-        setSettings((s) => (s ? withLogoColors(s, prepared) : s))
       } catch (e) {
         setLogoError((e as Error).message)
       }
@@ -148,12 +150,15 @@ export function Editor() {
       </div>
     )
   }
-  if (!project || !settings) return null
+  if (!project || !settings || !renderSettings) return null
 
   const selectedFormats = FORMATS.filter((f) => settings.formats.includes(f.id))
-  const previewFormat = selectedFormats.find((f) => f.id === settings.previewFormat) ?? selectedFormats[0] ?? getFormat('square')
-
+  const previewFormat = selectedFormats.find((f) => f.id === settings.previewFormat) ?? selectedFormats[0] ?? getFormat('landscape')
   const exportSupported = canExportVideo()
+  const autoTheme = resolveTheme('auto', logo)
+  const warnings = logo ? logoWarnings(logo, settings) : []
+  // Formats where the caption has to shrink below the small size to fit.
+  const smallCaptionIn = selectedFormats.filter((f) => captionTooSmall(f.width, f.height, settings.captionText, settings.captionSize, measureCaption))
 
   return (
     <div className="editor">
@@ -216,12 +221,7 @@ export function Editor() {
               </button>
             )}
             {SAMPLE_LOGOS.length > 0 && (
-              <select
-                className="input"
-                aria-label="Use a sample logo"
-                value=""
-                onChange={(e) => handleSample(e.target.value)}
-              >
+              <select className="input" aria-label="Use a sample logo" value="" onChange={(e) => handleSample(e.target.value)}>
                 <option value="" disabled>
                   Use a sample logo…
                 </option>
@@ -233,47 +233,83 @@ export function Editor() {
               </select>
             )}
             {logoError && <p className="error small">{logoError}</p>}
-            {logo?.isOpaque && (
-              <p className="notice">
-                This image has a solid background. A transparent PNG or SVG will look much better.
+            {warnings.map((w) => (
+              <p key={w} className="notice">
+                {w}
               </p>
-            )}
-
+            ))}
             <Field label="Size">
               <Slider
-                value={settings.logoScale}
-                min={0.2}
-                max={0.6}
-                onChange={(v) => update('logoScale', v)}
-                format={(v) => `${Math.round(((v - 0.2) / 0.4) * 100)}%`}
+                value={settings.logoSize}
+                min={LOGO_SIZE.min}
+                max={LOGO_SIZE.max}
+                onChange={(v) => update('logoSize', v)}
+                format={(v) => `${Math.round(v * 100)}%`}
                 disabled={!logo}
               />
             </Field>
           </Section>
 
+          <Section title="Animation">
+            <AnimationPanel settings={settings} videoId={project.id} videoName={name} onChange={setSettings} />
+          </Section>
+
           <Section title="Caption">
-            <Field label="Text" hint="Optional. Keep it short — one line.">
+            <Field label="Text" hint="Optional. Keep it short - one line.">
               <input
                 className="input"
                 placeholder="e.g. Welcome, Acme!"
                 value={settings.captionText}
-                maxLength={48}
+                maxLength={CAPTION_MAX_LENGTH}
                 onChange={(e) => update('captionText', e.target.value)}
               />
             </Field>
             {settings.captionText.trim() && (
-              <Field label="Size">
-                <Segmented<CaptionSize>
-                  value={settings.captionSize}
-                  onChange={(v) => update('captionSize', v)}
-                  options={[
-                    { value: 'small', label: 'Small' },
-                    { value: 'medium', label: 'Medium' },
-                    { value: 'large', label: 'Large' },
-                  ]}
-                />
-              </Field>
+              <>
+                <Field label="Size">
+                  <Segmented<Settings['captionSize']>
+                    value={settings.captionSize}
+                    onChange={(v) => update('captionSize', v)}
+                    options={[
+                      { value: 'small', label: 'Small' },
+                      { value: 'medium', label: 'Medium' },
+                      { value: 'large', label: 'Large' },
+                    ]}
+                  />
+                </Field>
+                {smallCaptionIn.length > 0 && (
+                  <p className="notice">
+                    At {smallCaptionIn.map((f) => f.ratio).join(', ')} this caption has to shrink below the small size to fit, so it may be hard to read on a phone. A shorter line will read better.
+                  </p>
+                )}
+                <Field label="Position">
+                  <Segmented<Settings['captionPosition']>
+                    value={settings.captionPosition}
+                    onChange={(v) => update('captionPosition', v)}
+                    options={[
+                      { value: 'below', label: 'Below the logo' },
+                      { value: 'above', label: 'Above the logo' },
+                    ]}
+                  />
+                </Field>
+              </>
             )}
+          </Section>
+
+          <Section title="Canvas">
+            <Segmented<CanvasTheme>
+              value={settings.theme}
+              onChange={(v) => update('theme', v)}
+              options={[
+                { value: 'auto', label: `Auto (${autoTheme.name})` },
+                { value: 'light', label: 'Light' },
+                { value: 'dark', label: 'Dark' },
+              ]}
+            />
+            <label className="check-field">
+              <input type="checkbox" checked={settings.canvasUi} onChange={(e) => update('canvasUi', e.target.checked)} />
+              Show the tldraw toolbar
+            </label>
           </Section>
 
           <Section title="Export sizes" aside={<span className="muted small">{selectedFormats.length} selected</span>}>
@@ -302,9 +338,7 @@ export function Editor() {
                 )
               })}
             </div>
-            {!exportSupported && (
-              <p className="notice">Video export needs a recent version of Chrome, Edge or Safari.</p>
-            )}
+            {!exportSupported && <p className="notice">Video export needs a recent version of Chrome, Edge or Safari.</p>}
           </Section>
         </aside>
 
@@ -323,26 +357,39 @@ export function Editor() {
                 >
                   <RatioIcon w={f.width} h={f.height} />
                   {f.ratio}
-                  {f.id === 'landscape-hd' ? ' (small)' : ''}
                 </button>
               ))
             )}
           </div>
-          <Stage settings={settings} logo={logo} format={previewFormat} onScaleLogo={scaleLogo} onDropFile={handleFile} />
+          <Stage settings={renderSettings} logo={logo} format={previewFormat} onScaleLogo={scaleLogo} onDropFile={handleFile} />
         </main>
       </div>
 
       {exporting && (
-        <ExportDialog
-          projectName={name}
-          settings={settings}
-          logo={logo}
-          formats={selectedFormats}
-          onClose={() => setExporting(false)}
-        />
+        <ExportDialog projectName={name} settings={renderSettings} logo={logo} formats={selectedFormats} onClose={() => setExporting(false)} />
       )}
     </div>
   )
+}
+
+/** Plain-language warnings about logos that won't look their best. */
+function logoWarnings(logo: PreparedLogo, settings: Settings): string[] {
+  const out: string[] = []
+  if (logo.isOpaque) {
+    out.push('This image has a solid background, so the animations will treat it as a filled rectangle. A transparent PNG or SVG will look much better.')
+  }
+  if (!logo.isSvg && Math.max(logo.width, logo.height) < 900) {
+    out.push(`This image is small (${logo.width}×${logo.height} px) and may look soft in the video. An SVG or a larger PNG will be sharper.`)
+  }
+  const onLight = lowContrastShare(logo, hexToRgb(THEMES.light.background))
+  const onDark = lowContrastShare(logo, hexToRgb(THEMES.dark.background))
+  if (onLight > 0.2 && onDark > 0.2) {
+    out.push('Parts of this logo are hard to see on both the light and the dark canvas. A version made for the other background may work better.')
+  } else if (settings.theme !== 'auto') {
+    const share = settings.theme === 'light' ? onLight : onDark
+    if (share > 0.2) out.push(`Parts of this logo are hard to see on the ${settings.theme} canvas. Try the other one.`)
+  }
+  return out
 }
 
 function RatioIcon({ w, h }: { w: number; h: number }) {
@@ -370,18 +417,6 @@ function LogoThumb({ logo }: { logo: PreparedLogo }) {
     ctx.drawImage(logo.image, (size - w) / 2, (size - h) / 2, w, h)
   }, [logo])
   return <canvas ref={ref} />
-}
-
-/**
- * Background colours always come from the logo. Takes the first logo-derived palette
- * the logo stays clearly visible on (e.g. a white logo gets a dark background).
- */
-function withLogoColors(settings: Settings, logo: PreparedLogo): Settings {
-  const candidates = [...logoPalettes(logo), ...NEUTRAL_PALETTES]
-  const readable = (p: Palette) =>
-    Math.max(lowContrastShare(logo, hexToRgb(p.bgColor)), lowContrastShare(logo, hexToRgb(p.bgColor2))) < 0.2
-  const palette = candidates.find(readable) ?? candidates[0]
-  return { ...settings, bgColor: palette.bgColor, bgColor2: palette.bgColor2, accentColor: palette.accentColor }
 }
 
 function clamp(v: number, min: number, max: number) {

@@ -1,5 +1,4 @@
-import { contrastRatio, hexToRgb, luminance, mix, rgbToHex, saturation, type RGB } from './color'
-import type { Palette } from './types'
+import { contrastRatio, hexToRgb, luminance, rgbToHex, saturation, type RGB } from './color'
 
 /** Longest side of the rasterised logo. Large enough to stay crisp at 1920px output. */
 const MAX_RASTER = 2048
@@ -17,6 +16,8 @@ export interface PreparedLogo {
   samples: RGB[]
   /** True when the image has no transparent pixels (e.g. a logo on a white box). */
   isOpaque: boolean
+  /** True for SVGs, which stay sharp at any size. */
+  isSvg: boolean
 }
 
 export const ACCEPTED_TYPES = 'image/svg+xml,image/png,.svg,.png'
@@ -132,6 +133,7 @@ export async function prepareLogo(blob: Blob): Promise<PreparedLogo> {
     brandColors,
     samples,
     isOpaque: opaque,
+    isSvg: svg,
   }
 }
 
@@ -187,38 +189,6 @@ function colorDistance(a: string, b: string): number {
   const ca = hexToRgb(a)
   const cb = hexToRgb(b)
   return Math.hypot(ca[0] - cb[0], ca[1] - cb[1], ca[2] - cb[2])
-}
-
-/** Used when a logo has no clear brand colour (e.g. black, white or grey only). */
-export const NEUTRAL_PALETTES: Palette[] = [
-  { name: 'Neutral light', bgColor: '#f7f7f5', bgColor2: '#e6e6e1', accentColor: '#3a3a3c' },
-  { name: 'Neutral dark', bgColor: '#141517', bgColor2: '#2b2e34', accentColor: '#9aa0aa' },
-]
-
-/** Palettes derived from the logo's main brand colour. */
-export function logoPalettes(logo: PreparedLogo): Palette[] {
-  const brand = logo.brandColors[0]
-  if (!brand) return []
-  return [
-    {
-      name: 'Logo light',
-      bgColor: mix(brand, '#ffffff', 0.92),
-      bgColor2: mix(brand, '#ffffff', 0.75),
-      accentColor: brand,
-    },
-    {
-      name: 'Logo dark',
-      bgColor: mix(brand, '#000000', 0.72),
-      bgColor2: mix(brand, '#000000', 0.35),
-      accentColor: mix(brand, '#ffffff', 0.5),
-    },
-    {
-      name: 'Logo bold',
-      bgColor: brand,
-      bgColor2: mix(brand, '#000000', 0.3),
-      accentColor: mix(brand, '#ffffff', 0.7),
-    },
-  ]
 }
 
 /**

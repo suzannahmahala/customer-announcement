@@ -1,4 +1,5 @@
 import { openDB, type DBSchema } from 'idb'
+import { migrateSettings } from './settings'
 import { DEFAULT_SETTINGS, type ProjectRecord, type Settings } from './types'
 
 interface Schema extends DBSchema {
@@ -16,15 +17,16 @@ const dbPromise = openDB<Schema>('logo-loops', 1, {
 export async function listProjects(): Promise<ProjectRecord[]> {
   const db = await dbPromise
   const all = await db.getAll('projects')
-  return all.sort((a, b) => b.updatedAt - a.updatedAt)
+  // Bring settings saved by earlier versions up to date, so the dashboard shows current names.
+  return all.map((p) => ({ ...p, settings: migrateSettings(p.settings) })).sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
 export async function getProject(id: string): Promise<ProjectRecord | undefined> {
   const db = await dbPromise
   const p = await db.get('projects', id)
   if (!p) return undefined
-  // Fill in any settings added after this project was created.
-  return { ...p, settings: { ...DEFAULT_SETTINGS, ...p.settings } }
+  // Bring settings saved by earlier versions up to date.
+  return { ...p, settings: migrateSettings(p.settings) }
 }
 
 export async function createProject(name: string): Promise<ProjectRecord> {

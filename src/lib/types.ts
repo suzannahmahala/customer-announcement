@@ -1,21 +1,35 @@
+import type { AnimationId } from './animations'
+import type { CaptionPosition, CaptionSize } from './animations/caption'
+import type { Params } from './animations/kit'
+
 export const LOOP_SECONDS = 8
 export const FPS = 30
 export const FRAME_COUNT = LOOP_SECONDS * FPS
 
-export type CaptionSize = 'small' | 'medium' | 'large'
+/** `auto` picks whichever canvas the logo reads best on. */
+export type CanvasTheme = 'auto' | 'light' | 'dark'
 
 export interface Settings {
-  /** Logo size relative to the short side of the frame, 0.2 – 0.6 */
-  logoScale: number
-  /** Background colours are picked automatically from the logo. */
-  bgColor: string
-  bgColor2: string
-  accentColor: string
+  animation: AnimationId
+  /** Settings someone changed, per animation. Anything missing uses the animation's default. */
+  animationParams: Partial<Record<AnimationId, Params>>
+  /** Show tldraw's toolbar over the canvas, as in tldraw's own customer posts. */
+  canvasUi: boolean
+  /** Multiplier on the automatic logo size, 0.7 – 1.3. */
+  logoSize: number
+  theme: CanvasTheme
+  /** Shown on the customer’s cursor name tag. Empty means use the video name. */
+  customerName: string
+  /** Optional line of text under or over the logo. Empty means none. */
   captionText: string
   captionSize: CaptionSize
+  captionPosition: CaptionPosition
   formats: string[]
   previewFormat: string
 }
+
+export const CAPTION_MAX_LENGTH = 60
+export const NAME_MAX_LENGTH = 24
 
 export interface Format {
   id: string
@@ -27,36 +41,29 @@ export interface Format {
 }
 
 export const FORMATS: Format[] = [
-  { id: 'square', label: 'Square', ratio: '1:1', width: 1080, height: 1080, use: 'Instagram, LinkedIn, X feed' },
-  { id: 'portrait', label: 'Portrait', ratio: '4:5', width: 1080, height: 1350, use: 'Instagram & LinkedIn feed' },
-  { id: 'vertical', label: 'Vertical', ratio: '9:16', width: 1080, height: 1920, use: 'Stories, Reels, TikTok, Shorts' },
-  { id: 'landscape', label: 'Landscape', ratio: '16:9', width: 1920, height: 1080, use: 'YouTube, X, LinkedIn' },
-  { id: 'landscape-hd', label: 'Landscape (small)', ratio: '16:9', width: 1280, height: 720, use: 'Smaller file for quick sharing' },
-  { id: 'link', label: 'Link post', ratio: '1.91:1', width: 1200, height: 628, use: 'LinkedIn & Facebook link posts' },
+  { id: 'landscape', label: 'Landscape', ratio: '16:9', width: 1920, height: 1080, use: 'X, LinkedIn, YouTube' },
+  { id: 'square', label: 'Square', ratio: '1:1', width: 1080, height: 1080, use: 'X, LinkedIn, Instagram feed' },
   { id: 'classic', label: 'Classic', ratio: '4:3', width: 1440, height: 1080, use: 'Slides, web embeds' },
+  { id: 'portrait', label: 'Portrait', ratio: '4:5', width: 1080, height: 1350, use: 'Instagram & LinkedIn feed' },
+  { id: 'vertical', label: 'Vertical', ratio: '9:16', width: 1080, height: 1920, use: 'Stories, Reels, Shorts' },
 ]
 
 export function getFormat(id: string): Format {
   return FORMATS.find((f) => f.id === id) ?? FORMATS[0]
 }
 
-export interface Palette {
-  name: string
-  /** Background colours are picked automatically from the logo. */
-  bgColor: string
-  bgColor2: string
-  accentColor: string
-}
-
 export const DEFAULT_SETTINGS: Settings = {
-  logoScale: 0.34,
-  bgColor: '#f7f7f5',
-  bgColor2: '#e6e6e1',
-  accentColor: '#3a3a3c',
+  animation: 'dragged',
+  animationParams: {},
+  canvasUi: true,
+  logoSize: 1,
+  theme: 'auto',
+  customerName: '',
   captionText: '',
   captionSize: 'medium',
-  formats: ['square', 'vertical', 'landscape'],
-  previewFormat: 'square',
+  captionPosition: 'below',
+  formats: ['landscape', 'square', 'classic'],
+  previewFormat: 'landscape',
 }
 
 export interface ProjectRecord {

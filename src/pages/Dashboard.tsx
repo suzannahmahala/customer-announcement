@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { NewProjectDialog } from '../components/NewProjectDialog'
 import { deleteProject, duplicateProject, listProjects } from '../lib/db'
+import { animationLabel } from '../lib/settings'
 import { getFormat, type ProjectRecord } from '../lib/types'
 
 export function Dashboard() {
@@ -94,7 +95,7 @@ function ProjectCard({ project, onChange }: { project: ProjectRecord; onChange: 
   return (
     <div className="card project-card">
       <Link to={`/p/${project.id}`} className="card-link">
-        <div className="thumb" style={{ background: project.settings.bgColor }}>
+        <div className="thumb">
           {thumbUrl ? <img src={thumbUrl} alt="" /> : <span className="thumb-empty">No logo yet</span>}
         </div>
         <div className="card-meta">
@@ -102,7 +103,7 @@ function ProjectCard({ project, onChange }: { project: ProjectRecord; onChange: 
             {project.name}
           </div>
           <div className="card-sub">
-            Edited {formatDate(project.updatedAt)}
+            {animationLabel(project.settings.animation)} · Edited {formatDate(project.updatedAt)}
             {uniqueRatios.length > 0 && <> · {uniqueRatios.join(', ')}</>}
           </div>
         </div>

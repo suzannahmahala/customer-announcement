@@ -886,3 +886,74 @@ input {
   background: var(--accent);
   transition: width 120ms linear;
 }
+
+/* Animation picker */
+.variants {
+  display: grid;
+  gap: 6px;
+}
+
+.variant {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 9px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.variant:hover {
+  border-color: var(--text-muted);
+}
+
+.variant.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  background: var(--accent-soft);
+}
+
+.variant-label {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.variant-description {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+/* Animation settings */
+.more-settings > summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.more-settings > summary:hover {
+  color: var(--text);
+}
+
+.more-settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 12px;
+}
+
+.more-settings-body .button {
+  align-self: flex-start;
+}
+
+.check-field {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}

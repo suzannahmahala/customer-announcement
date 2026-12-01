@@ -25,9 +25,28 @@ npm install
 npm run dev
 ```
 
-- **Dashboard** (`/`): past videos with thumbnails; create, duplicate, delete.
-- **Editor** (`/p/:id`): upload a logo, tune motion / background / finish / caption, pick export sizes, export MP4s.
+- **Dashboard** (`/`): past videos with thumbnails and which animation each used; create, duplicate, delete.
+- **Editor** (`/p/:id`): upload a logo, pick an animation and its settings, add an optional caption above or below the logo, set the logo size and canvas (auto, light or dark, with or without the tldraw toolbar), pick export sizes, export MP4s.
+- **Loop lab** (`/lab.html`): all five animations side by side, with every setting. "Compare all five side by side" in the editor opens it showing that video exactly as it would export; changes there are a preview and aren't saved. Opened directly, it is the page for tuning the animations, and "Copy settings" exports what was tuned.
 
-Everything is stored locally in IndexedDB (`logo-loops` database). Export uses WebCodecs (H.264) + `mp4-muxer`, so it needs a recent Chrome, Edge or Safari.
+Everything is stored locally: videos in IndexedDB (`logo-loops` database), the lab's tuning in `localStorage` (`loop-lab:v1`). Export uses WebCodecs (H.264) + `mp4-muxer`, so it needs a recent Chrome, Edge or Safari.
 
-Rendering lives in `src/lib/render.ts`. All sizes are relative to the frame's short side and every animation completes a whole number of cycles per loop, so each export is seamless and looks the same at every aspect ratio.
+`npm test` runs the unit tests (Vitest). `/check.html` on the dev server is a page that renders every combination of animation, toolbar on or off, caption, format and sample logo and checks that each loops seamlessly and stays inside the frame; call `window.__runChecks()` there. It isn't part of the build.
+
+### How the loops work
+
+Every loop holds the finished logo across the loop point: the animation starts leaving at 1 s and has arrived back by 7.2 s at the latest, so the first frame (which X shows before the video plays) is always the finished logo. In between, each animation takes the logo away and brings it back in its own way:
+
+- **Dragged in** (`src/lib/animations/dragged.ts`): a cursor with the customer's name deletes the logo, then drags it back in from the edge until it snaps into place.
+- **Highlighter reveal** (`highlighter.ts`): the eraser takes the logo away and highlighter strokes uncover it again, then the highlight fades.
+- **Pixel resolve** (`pixels.ts`): pixels in the logo's colours switch on in a dithered order, close up into a solid blocky logo, then the edges smooth into the real logo.
+- **Zoom** (`zoom.ts`): the camera pulls back to show a whole canvas of frames and shapes, then zooms back in.
+- **Plotter** (`plotter.ts`): a pen plotter outlines the logo, hatches the fill, and the real logo resolves; the paper feeds out to loop.
+
+**The tldraw toolbar.** On by default: tldraw's bottom toolbar and the undo/redo bar above it, drawn over the canvas as in tldraw's own customer posts on X (`canvasUi.ts`). The logo and caption keep clear of it. It follows the canvas theme.
+
+**Caption.** An optional line, small, medium or large, above or below the logo (`caption.ts`). It shrinks to fit the width, fades in once the animation has finished arriving and fades out as it starts to leave, so it is on screen at the loop point.
+
+The animation code in `src/lib/animations/` is shared by the editor, the export and the lab. `env.ts` turns a video's settings into the layout each animation draws into, and `src/lib/render.ts` draws one frame. Every frame is a pure function of time, so preview, thumbnail and export always match. Each animation's defaults are the values tuned in the lab; a video stores only the settings someone changed, so retuning the defaults reaches every video. Hand-drawn strokes use [perfect-freehand](https://github.com/steveruizok/perfect-freehand), the library behind tldraw's draw tool.
+
+Fonts (Shantell Sans for handwriting, IBM Plex Sans for cursor name tags and the line of text) are bundled in `src/assets/fonts` under the SIL Open Font License, so exports look the same on every machine.

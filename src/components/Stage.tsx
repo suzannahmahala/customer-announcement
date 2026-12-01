@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ensureAssets } from '../lib/assets'
 import type { PreparedLogo } from '../lib/logo'
 import { renderFrame } from '../lib/render'
 import { LOOP_SECONDS, type Format, type Settings } from '../lib/types'
@@ -35,6 +36,11 @@ export function Stage({
   live.current.logo = logo
   live.current.format = format
   live.current.playing = playing
+
+  // Fonts and the tldraw logo; the loop below starts drawing once they've arrived.
+  useEffect(() => {
+    ensureAssets()
+  }, [])
 
   useLayoutEffect(() => {
     const el = wrapRef.current!
@@ -99,7 +105,7 @@ export function Stage({
     const onWheel = (e: WheelEvent) => {
       if (!live.current.logo) return
       e.preventDefault()
-      const factor = e.ctrlKey ? 0.01 : 0.0015
+      const factor = e.ctrlKey ? 0.01 : 0.002
       onScaleLogo(-e.deltaY * factor)
     }
     canvas.addEventListener('wheel', onWheel, { passive: false })
