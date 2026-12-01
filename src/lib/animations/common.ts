@@ -100,6 +100,10 @@ export function eraseOut(ctx: CanvasRenderingContext2D, env: Env, t: number, b: 
 // A quick burst of hand-drawn lines either side of the logo as it lands: a small, celebratory
 // moment shared by every animation. Lines grow out, then fly off and are gone 0.6 s later.
 
+/** How far the marks start from the logo, as a share of the frame's short side. */
+const MARK_CLEARANCE = 0.08
+/** How long each mark is at full stretch, as a share of the frame's short side. */
+const MARK_LENGTH = 0.07
 const MARK_GROW = 0.18
 const MARK_TOTAL = 0.6
 const MARK_COLOURS = [PALETTE.blue, PALETTE.orange, PALETTE.violet, PALETTE.green, PALETTE.red, PALETTE.yellow]
@@ -132,19 +136,25 @@ export function drawLandingMarks(ctx: CanvasRenderingContext2D, env: Env, t: num
   const S = env.S
   const cx = r.x + r.w / 2
   const cy = r.y + r.h / 2
-  // Three lines each side, starting on an ellipse a little outside the logo and fanning out at
-  // the same angles they start at, so together they read as a burst.
-  const rx = r.w / 2 + S * 0.03
-  const ry = r.h / 2 + S * 0.03
-  const len = S * 0.07
+  // Three lines each side, fanning out from the logo's centre. Each starts where its direction
+  // leaves a box drawn round the logo with a clear margin, so the marks keep the same distance
+  // from the logo all round, corners included, and stay clear of a highlight behind it.
+  // A logo that nearly fills the width (a wide wordmark in 9:16) gets smaller, closer marks, so
+  // they don't run off the sides of the frame.
+  const room = Math.min(r.x, env.W - r.x - r.w) - S * 0.02
+  const fit = clamp(room / (S * (MARK_CLEARANCE + MARK_LENGTH)), 0.35, 1)
+  const hw = r.w / 2 + S * MARK_CLEARANCE * fit
+  const hh = r.h / 2 + S * MARK_CLEARANCE * fit
+  const len = S * MARK_LENGTH * fit
   const spread = [-0.55, 0, 0.55]
   const rand = seededRandom(env.seed + 77)
   let i = 0
   for (const base of [Math.PI, 0]) {
     for (const a of spread) {
       const angle = base + a + (rand() - 0.5) * 0.1
-      const o = { x: cx + Math.cos(angle) * rx, y: cy + Math.sin(angle) * ry }
       const dir = { x: Math.cos(angle), y: Math.sin(angle) }
+      const reach = Math.min(hw / Math.max(Math.abs(dir.x), 1e-6), hh / Math.max(Math.abs(dir.y), 1e-6))
+      const o = { x: cx + dir.x * reach, y: cy + dir.y * reach }
       const from = state.tail * len
       const to = state.head * len
       if (to - from > S * 0.002) {
