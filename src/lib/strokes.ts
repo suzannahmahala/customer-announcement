@@ -83,14 +83,15 @@ export function wobble(points: Vec[], amount: number, seed: number): Vec[] {
 }
 
 /** Draws the first `amount` of a hand-drawn stroke through `points`. */
-export function drawStroke(ctx: CanvasRenderingContext2D, points: Vec[], opts: StrokeOptions, amount = 1) {
+/** The filled shape of a freehand stroke along `points` (all of it, or the first `amount`). */
+export function strokePath(points: Vec[], size: number, thinning = 0.5, amount = 1): Path2D | null {
   const part = partialPoints(points, amount)
-  if (part.length < 2) return
+  if (part.length < 2) return null
   const outline = getStroke(
     part.map((p) => [p.x, p.y]),
     {
-      size: opts.size,
-      thinning: opts.thinning ?? 0.5,
+      size,
+      thinning,
       smoothing: 0.5,
       streamline: 0.4,
       simulatePressure: true,
@@ -99,10 +100,16 @@ export function drawStroke(ctx: CanvasRenderingContext2D, points: Vec[], opts: S
       end: { taper: 0, cap: true },
     },
   )
+  return outlineToPath(outline)
+}
+
+export function drawStroke(ctx: CanvasRenderingContext2D, points: Vec[], opts: StrokeOptions, amount = 1) {
+  const path = strokePath(points, opts.size, opts.thinning ?? 0.5, amount)
+  if (!path) return
   ctx.save()
   ctx.globalAlpha *= opts.alpha ?? 1
   ctx.fillStyle = opts.color
-  ctx.fill(outlineToPath(outline))
+  ctx.fill(path)
   ctx.restore()
 }
 

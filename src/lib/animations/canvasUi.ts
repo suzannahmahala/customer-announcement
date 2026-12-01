@@ -51,6 +51,7 @@ const ICONS = {
   note: 'M13 20l7 -7 M13 20v-6a1 1 0 0 1 1 -1h6v-7a2 2 0 0 0 -2 -2h-12a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7',
   image: 'M15 8h.01 M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12z M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5 M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3',
   rectangle: 'M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z',
+  highlighter: 'M3 19h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4 M12.5 5.5l4 4 M4.5 13.5l4 4 M21 15v4h-8l4 -4z',
   more: 'M6 15l6 -6l6 6',
   undo: 'M9 14l-4 -4l4 -4 M5 10h11a4 4 0 1 1 0 8h-1',
   redo: 'M15 14l4 -4l-4 -4 M19 10h-11a4 4 0 1 0 0 8h1',
@@ -62,6 +63,37 @@ type IconName = keyof typeof ICONS
 
 const TOOL_ICONS: IconName[] = ['select', 'hand', 'draw', 'eraser', 'arrow', 'text', 'note', 'image', 'rectangle', 'more']
 const ACTION_ICONS: IconName[] = ['undo', 'redo', 'trash', 'duplicate', 'dots']
+
+/** A tool an animation can show as active. */
+export type ToolName = 'select' | 'hand' | 'draw' | 'eraser' | 'arrow' | 'text' | 'note' | 'image' | 'rectangle' | 'highlighter'
+/** A button in the action bar, left to right. */
+export type ActionName = 'undo' | 'redo' | 'trash' | 'duplicate' | 'more'
+const ACTION_NAMES: ActionName[] = ['undo', 'redo', 'trash', 'duplicate', 'more']
+
+/** What the toolbar shows: the active tool, and an action button being pressed. */
+export interface CanvasUiState {
+  tool?: ToolName
+  pressed?: ActionName | null
+}
+
+/**
+ * The toolbar's icons and which one is active. A tool that isn't in the toolbar's usual set
+ * (the highlighter) takes the last tool slot while it is chosen, as tldraw does.
+ */
+export function toolbarSlots(tool: ToolName): { icons: IconName[]; active: number } {
+  const icons = [...TOOL_ICONS]
+  let active = icons.indexOf(tool)
+  if (active < 0) {
+    active = icons.length - 2
+    icons[active] = tool
+  }
+  return { icons, active }
+}
+
+/** Where an action button sits, in frame coordinates. */
+export function actionButton(W: number, H: number, name: ActionName): Rect {
+  return canvasUiLayout(W, H).actionButtons[ACTION_NAMES.indexOf(name)]
+}
 
 const COLORS = {
   light: { panel: '#ffffff', shadow: 'rgba(0, 0, 0, 0.14)', edge: 'rgba(0, 0, 0, 0.06)', icon: '#2d2d2d', actions: '#f0f0f2', disabled: '#c2c2c8' },
@@ -92,7 +124,7 @@ function drawIcon(ctx: CanvasRenderingContext2D, name: IconName, box: Rect, size
   ctx.restore()
 }
 
-export function drawCanvasUi(ctx: CanvasRenderingContext2D, W: number, H: number, theme: Theme) {
+export function drawCanvasUi(ctx: CanvasRenderingContext2D, W: number, H: number, theme: Theme, state: CanvasUiState = {}) {
   const S = Math.min(W, H)
   const L = canvasUiLayout(W, H)
   const c = COLORS[theme.name]
@@ -104,6 +136,13 @@ export function drawCanvasUi(ctx: CanvasRenderingContext2D, W: number, H: number
   ctx.beginPath()
   ctx.roundRect(L.actions.x, L.actions.y, L.actions.w, L.actions.h + r, [r, r, 0, 0])
   ctx.fill()
+  if (state.pressed) {
+    const b = L.actionButtons[ACTION_NAMES.indexOf(state.pressed)]
+    ctx.fillStyle = theme.name === 'dark' ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.09)'
+    ctx.beginPath()
+    ctx.roundRect(b.x, b.y, b.w, b.h, 0.0075 * S)
+    ctx.fill()
+  }
   ACTION_ICONS.forEach((name, i) => drawIcon(ctx, name, L.actionButtons[i], ACTIONS.icon * S, name === 'redo' ? c.disabled : c.icon))
 
   // Toolbar panel with a soft shadow, as tldraw draws its menus.
@@ -120,13 +159,14 @@ export function drawCanvasUi(ctx: CanvasRenderingContext2D, W: number, H: number
   ctx.lineWidth = Math.max(1, 0.0008 * S)
   ctx.stroke()
 
-  // The select tool is the active one.
-  const sel = L.tools[0]
+  // The active tool, select unless an animation says otherwise.
+  const { icons, active } = toolbarSlots(state.tool ?? 'select')
+  const sel = L.tools[active]
   ctx.fillStyle = SELECTED
   ctx.beginPath()
   ctx.roundRect(sel.x, sel.y, sel.w, sel.h, 0.0075 * S)
   ctx.fill()
-  TOOL_ICONS.forEach((name, i) => drawIcon(ctx, name, L.tools[i], TOOLBAR.icon * S, i === 0 ? '#ffffff' : c.icon))
+  icons.forEach((name, i) => drawIcon(ctx, name, L.tools[i], TOOLBAR.icon * S, i === active ? '#ffffff' : c.icon))
 
   ctx.restore()
 }

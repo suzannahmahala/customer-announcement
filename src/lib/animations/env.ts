@@ -49,6 +49,7 @@ export function buildEnv(W: number, H: number, settings: Settings, logo: Prepare
     seed,
     cache: new Map(),
     caption: placed.caption,
+    ui: s.canvasUi,
   }
   if (cache.size > 48) cache.clear()
   cache.set(key, env)

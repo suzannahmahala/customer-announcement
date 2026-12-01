@@ -1,6 +1,7 @@
 import { SANS_FONT } from '../assets'
 import { clamp, easeInOutCubic, seededRandom } from '../motion'
 import { PALETTE } from '../theme'
+import { CELEBRATE_PARAM } from './common'
 import { beats, drawLogo, memo, stageAt, type Env, type LabVariant } from './kit'
 
 interface Item {
@@ -12,10 +13,17 @@ interface Item {
   rot: number
   color: string
   geo: 'ellipse' | 'rect'
+  /** Drawn in colour on the "ink with colour accents" board. */
+  accent: boolean
 }
 
-function buildBoard(env: Env, density: number, colour: boolean): Item[] {
+type BoardMode = 'ink' | 'accents' | 'colour'
+
+function buildBoard(env: Env, density: number, mode: BoardMode): Item[] {
   const rand = seededRandom(env.seed + 101)
+  // A separate sequence for the accents, so the ink-only board keeps exactly the same layout.
+  const accentRand = seededRandom(env.seed + 202)
+  const colour = mode === 'colour'
   const items: Item[] = []
   const cx = env.W / 2
   const cy = env.H / 2
@@ -31,9 +39,10 @@ function buildBoard(env: Env, density: number, colour: boolean): Item[] {
       const dist = d * (0.85 + rand() * 0.35)
       const kindRoll = rand()
       // Ink only: frames and outlined shapes, no sticky notes, so the board reads as a canvas rather than a whiteboard.
-      const kind: Item['kind'] = colour
-        ? kindRoll < 0.5 ? 'frame' : kindRoll < 0.75 ? 'note' : 'shape'
-        : kindRoll < 0.65 ? 'frame' : 'shape'
+      let kind: Item['kind'] = colour ? (kindRoll < 0.5 ? 'frame' : kindRoll < 0.75 ? 'note' : 'shape') : kindRoll < 0.65 ? 'frame' : 'shape'
+      // Accents: mostly ink, with a few coloured shapes and the odd sticky note.
+      const accentRoll = accentRand()
+      if (mode === 'accents' && kind === 'frame' && accentRoll < 0.12) kind = 'note'
       const w = kind === 'note' ? size * 0.5 : size * (0.8 + rand() * 0.6)
       const h = kind === 'note' ? size * 0.5 : kind === 'frame' ? w * (0.56 + rand() * 0.2) : w * (0.6 + rand() * 0.4)
       items.push({
@@ -45,6 +54,7 @@ function buildBoard(env: Env, density: number, colour: boolean): Item[] {
         rot: kind === 'note' ? (rand() - 0.5) * 0.12 : 0,
         color: colors[Math.floor(rand() * colors.length)],
         geo: rand() < 0.5 ? 'ellipse' : 'rect',
+        accent: mode === 'accents' && (kind === 'note' || accentRoll > 0.5),
       })
     }
   }
@@ -100,6 +110,28 @@ function drawItem(ctx: CanvasRenderingContext2D, env: Env, it: Item, z: number, 
   ctx.restore()
 }
 
+/** tldraw's blue selection box and handles round the logo, at a constant size on screen. */
+function drawSelectionAtZoom(ctx: CanvasRenderingContext2D, env: Env, z: number, alpha: number) {
+  const r = env.rect
+  const pad = (env.S * 0.012) / z
+  const s = (env.S * 0.011) / z
+  const x = r.x - pad
+  const y = r.y - pad
+  const w = r.w + pad * 2
+  const h = r.h + pad * 2
+  ctx.save()
+  ctx.globalAlpha *= alpha
+  ctx.strokeStyle = env.theme.selection
+  ctx.lineWidth = Math.max(1.5, env.S * 0.0018) / z
+  ctx.strokeRect(x, y, w, h)
+  ctx.fillStyle = env.theme.background
+  for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    ctx.fillRect(x + u * w - s / 2, y + v * h - s / 2, s, s)
+    ctx.strokeRect(x + u * w - s / 2, y + v * h - s / 2, s, s)
+  }
+  ctx.restore()
+}
+
 function drawDots(ctx: CanvasRenderingContext2D, env: Env, z: number, alpha: number) {
   if (alpha <= 0) return
   const cx = env.W / 2
@@ -137,10 +169,27 @@ export const zoom: LabVariant = {
     { kind: 'range', key: 'outLength', label: 'Zoom out (s)', min: 0.6, max: 2.2, step: 0.1, default: 2.2 },
     { kind: 'range', key: 'inLength', label: 'Zoom in (s)', min: 1.6, max: 4.4, step: 0.1, default: 3 },
     { kind: 'range', key: 'density', label: 'Board density', min: 0, max: 1, step: 0.05, default: 0.2 },
-    { kind: 'select', key: 'board', label: 'Board', options: [{ value: 'ink', label: 'Ink only' }, { value: 'colour', label: 'Colour and notes' }], default: 'ink' },
+    {
+      kind: 'select',
+      key: 'board',
+      label: 'Board',
+      options: [
+        { value: 'ink', label: 'Ink only' },
+        { value: 'accents', label: 'Ink with colour accents' },
+        { value: 'colour', label: 'Colour and notes' },
+      ],
+      default: 'accents',
+    },
+    { kind: 'toggle', key: 'keepSelected', label: 'Keep the logo selected', default: true },
     { kind: 'toggle', key: 'dots', label: 'Dot grid', default: true },
     { kind: 'toggle', key: 'readout', label: 'Zoom readout', default: true },
+    CELEBRATE_PARAM,
   ],
+  ui(_env, t, p) {
+    // The hand tool while the camera moves.
+    const b = beats(Number(p.inLength), Number(p.outLength), 0.25)
+    return { tool: t >= b.outStart && t < b.inEnd ? 'hand' : 'select' }
+  },
   settle(_env, p) {
     return beats(Number(p.inLength), Number(p.outLength), 0.25).inEnd
   },
@@ -153,8 +202,8 @@ export const zoom: LabVariant = {
     const z = Math.exp(lz * k)
     // How zoomed-out we are, 0 at 100%. Extras fade in as soon as the camera moves.
     const away = clamp(-Math.log10(z) / 0.25)
-    const colour = p.board === 'colour'
-    const items = memo(env, `zoom:${p.density}:${p.board}`, () => buildBoard(env, Number(p.density), colour))
+    const mode = (['ink', 'accents', 'colour'].includes(String(p.board)) ? p.board : 'ink') as BoardMode
+    const items = memo(env, `zoom:${p.density}:${mode}`, () => buildBoard(env, Number(p.density), mode))
 
     if (p.dots) drawDots(ctx, env, z, away)
     ctx.save()
@@ -162,9 +211,11 @@ export const zoom: LabVariant = {
     ctx.scale(z, z)
     ctx.translate(-env.W / 2, -env.H / 2)
     ctx.globalAlpha = away
-    for (const it of items) drawItem(ctx, env, it, z, colour)
+    for (const it of items) drawItem(ctx, env, it, z, mode === 'colour' || it.accent)
     ctx.globalAlpha = 1
     drawLogo(ctx, env)
+    // Keep the logo selected while zoomed out, so it can be found even when it's tiny.
+    if (p.keepSelected && away > 0) drawSelectionAtZoom(ctx, env, z, away)
     ctx.restore()
 
     if (p.readout && away > 0) {

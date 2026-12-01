@@ -1,7 +1,7 @@
 import { easeInOutCubic, lerp, progress, seededRandom, type Vec } from '../motion'
 import { densify, drawStroke, pointAlong, wobble } from '../strokes'
 import { beats, drawLogo, drawMasked, memo, stageAt, type LabVariant } from './kit'
-import { eraseOut, tldrawCursor, travel } from './common'
+import { CELEBRATE_PARAM, eraseOut, pathWindow, tldrawCursor, travel } from './common'
 
 const COLORS: Record<string, string> = {
   yellow: 'rgba(255, 221, 0, 0.6)',
@@ -19,10 +19,25 @@ export const highlighter: LabVariant = {
   params: [
     { kind: 'range', key: 'inLength', label: 'Reveal time (s)', min: 1.5, max: 4.5, step: 0.1, default: 2.8 },
     { kind: 'range', key: 'passes', label: 'Passes', min: 1, max: 6, step: 1, default: 3 },
-    { kind: 'select', key: 'color', label: 'Colour', options: Object.keys(COLORS).map((c) => ({ value: c, label: c[0].toUpperCase() + c.slice(1) })), default: 'yellow' },
+    {
+      kind: 'select',
+      key: 'color',
+      label: 'Colour',
+      options: [...Object.keys(COLORS).map((c) => ({ value: c, label: c[0].toUpperCase() + c.slice(1) })), { value: 'mix', label: 'A different colour each pass' }],
+      default: 'yellow',
+    },
     { kind: 'range', key: 'linger', label: 'Highlight lingers (s)', min: 0, max: 1.5, step: 0.05, default: 0.6 },
     { kind: 'toggle', key: 'cursor', label: 'Show cursor', default: true },
+    CELEBRATE_PARAM,
   ],
+  ui(_env, t, p) {
+    // The eraser while the logo is rubbed out, then the highlighter while it's uncovered.
+    const b = beats(Number(p.inLength))
+    const sweepEnd = b.inEnd - Number(p.linger) - 0.3
+    if (t >= b.outStart - 0.35 && t < b.outEnd) return { tool: 'eraser' }
+    if (t >= b.outEnd && t < sweepEnd + 0.15) return { tool: 'highlighter' }
+    return { tool: 'select' }
+  },
   settle(_env, p) {
     // The last highlighter pass has uncovered the whole logo; the highlight then lingers and fades.
     const b = beats(Number(p.inLength))
@@ -47,6 +62,7 @@ export const highlighter: LabVariant = {
       }
       return wobble(densify(pts, env.S * 0.01), env.S * 0.003, env.seed + 42)
     })
+    const mix = p.color === 'mix'
     const color = COLORS[String(p.color)] ?? COLORS.yellow
     const withCursor = Boolean(p.cursor)
     const blend = env.theme.name === 'light' ? 'multiply' : 'screen'
@@ -70,7 +86,19 @@ export const highlighter: LabVariant = {
     // The highlight itself, behind the logo.
     ctx.save()
     ctx.globalCompositeOperation = blend
-    drawStroke(ctx, path, { size: strokeSize, color, thinning: 0, alpha: 1 - fade }, amount)
+    if (mix) {
+      // One colour per pass, cycling through the highlighter colours.
+      const names = Object.keys(COLORS)
+      for (let k = 0; k < passes; k++) {
+        const from = k / passes
+        const to = Math.min(amount, (k + 1) / passes)
+        if (to <= from) break
+        const part = pathWindow(path, from, to)
+        if (part.length > 1) drawStroke(ctx, part, { size: strokeSize, color: COLORS[names[k % names.length]], thinning: 0, alpha: 1 - fade })
+      }
+    } else {
+      drawStroke(ctx, path, { size: strokeSize, color, thinning: 0, alpha: 1 - fade }, amount)
+    }
     ctx.restore()
     // The logo, only where the highlighter has been.
     if (amount >= 1) drawLogo(ctx, env)

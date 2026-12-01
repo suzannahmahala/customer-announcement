@@ -1,4 +1,5 @@
 import type { PreparedLogo } from '../logo'
+import type { CanvasUiState } from './canvasUi'
 import { clamp, progress, type Vec } from '../motion'
 import type { Theme } from '../theme'
 
@@ -52,6 +53,8 @@ export interface Env {
   /** Per-environment cache for expensive set-up (paths, grids). */
   cache: Map<string, unknown>
   caption?: Caption | null
+  /** The tldraw toolbar is shown, so an animation can use it (for example, click delete). */
+  ui?: boolean
 }
 
 export interface LabVariant {
@@ -63,6 +66,10 @@ export interface LabVariant {
   draw(ctx: CanvasRenderingContext2D, env: Env, t: number, p: Params): void
   /** When the finished logo is fully in place, in seconds. Text can fade in from here. */
   settle(env: Env, p: Params): number
+  /** What the toolbar shows at time t: the active tool and any button being pressed. */
+  ui?(env: Env, t: number, p: Params): CanvasUiState
+  /** Drawn after the toolbar: a cursor that has to stay in front of it (to press its buttons). */
+  overlay?(ctx: CanvasRenderingContext2D, env: Env, t: number, p: Params): void
 }
 
 export function defaults(v: LabVariant): Params {

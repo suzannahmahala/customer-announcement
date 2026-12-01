@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canvasUiLayout } from './canvasUi'
+import { actionButton, canvasUiLayout, toolbarSlots } from './canvasUi'
 
 const FORMATS: [number, number][] = [
   [1920, 1080],
@@ -40,5 +40,32 @@ describe('canvasUiLayout', () => {
     const { tools, actionButtons } = canvasUiLayout(1920, 1080)
     expect(tools).toHaveLength(10)
     expect(actionButtons).toHaveLength(5)
+  })
+})
+
+describe('toolbarSlots', () => {
+  it('shows the usual tools with the active one highlighted', () => {
+    expect(toolbarSlots('select')).toEqual({
+      icons: ['select', 'hand', 'draw', 'eraser', 'arrow', 'text', 'note', 'image', 'rectangle', 'more'],
+      active: 0,
+    })
+    expect(toolbarSlots('eraser').active).toBe(3)
+    expect(toolbarSlots('hand').active).toBe(1)
+    expect(toolbarSlots('draw').active).toBe(2)
+  })
+
+  it('puts the highlighter in the last tool slot when it is chosen, as tldraw does', () => {
+    const { icons, active } = toolbarSlots('highlighter')
+    expect(icons[8]).toBe('highlighter')
+    expect(active).toBe(8)
+    expect(icons).toHaveLength(10)
+    expect(icons[9]).toBe('more')
+  })
+})
+
+describe('actionButton', () => {
+  it('finds the delete button, third in the action bar', () => {
+    const L = canvasUiLayout(1920, 1080)
+    expect(actionButton(1920, 1080, 'trash')).toEqual(L.actionButtons[2])
   })
 })

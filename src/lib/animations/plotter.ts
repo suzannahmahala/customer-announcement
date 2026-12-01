@@ -1,6 +1,8 @@
-import { easeInCubic, easeInOutCubic, easeInOutSine, progress, type Vec } from '../motion'
+import { clamp, easeInCubic, easeInOutCubic, easeInOutSine, easeOutCubic, progress, seededRandom, type Vec } from '../motion'
+import { densify, drawStroke, pointAlong, strokePath, wobble } from '../strokes'
 import { PALETTE } from '../theme'
-import { beats, contours, drawLogo, drawPolylines, hatchSegments, stageAt, totalLength, type Env, type LabVariant, type Params, type Polyline } from './kit'
+import { CELEBRATE_PARAM, tldrawCursor } from './common'
+import { beats, contours, drawLogo, drawPolylines, hatchSegments, memo, polyline, stageAt, totalLength, type Env, type LabVariant, type Params, type Polyline } from './kit'
 
 function inkColor(env: Env, p: Params): string {
   if (p.ink === 'logo') return env.brand
@@ -58,13 +60,116 @@ function drawPenHead(ctx: CanvasRenderingContext2D, env: Env, at: Vec, color: st
   ctx.restore()
 }
 
+// ── Sketchy style ──
+// The same outline-then-shading order as the plotter, drawn loosely by hand: outlines drift
+// and overshoot where they close, the shading zigzags from row to row without lifting the pen
+// and runs past the edges, and every stroke has its own weight. Looseness 0 is nearly precise.
+
+interface Stroke {
+  points: Vec[]
+  length: number
+  size: number
+}
+
+function sketchStrokes(env: Env, p: Params): { strokes: Stroke[]; outlineLength: number } {
+  const key = `sketch:${p.spacing}:${p.angle}:${p.contour}:${p.cross}:${p.looseness}:${p.pen}`
+  return memo(env, key, () => {
+    const S = env.S
+    const L = Number(p.looseness)
+    const base = S * Number(p.pen) * 0.01
+    const rand = seededRandom(env.seed + 303)
+    const spacing = S * Number(p.spacing) * 0.01
+    const angle = (Number(p.angle) * Math.PI) / 180
+    const make = (points: Vec[], size: number): Stroke => ({ points, length: polyline(points).length, size })
+
+    const outline: Stroke[] = []
+    if (p.contour) {
+      contours(env).forEach((c, i) => {
+        let pts = densify(c.points, S * 0.006)
+        const first = pts[0]
+        const last = pts[pts.length - 1]
+        const closed = Math.hypot(first.x - last.x, first.y - last.y) < S * 0.01
+        // Carry on past the start, as a hand closing a shape does.
+        if (closed && L > 0) pts = [...pts, ...pts.slice(1, Math.max(2, Math.round(pts.length * (0.04 + 0.1 * L * rand()))))]
+        outline.push(make(wobble(pts, S * 0.005 * L, env.seed + i * 7), base * 1.5 * (0.85 + 0.3 * rand())))
+      })
+    }
+
+    const shading: Stroke[] = []
+    const runs = [...hatchSegments(env, spacing, angle), ...(p.cross ? hatchSegments(env, spacing * 1.4, angle + Math.PI / 2) : [])]
+    let current: Vec[] | null = null
+    const finish = () => {
+      if (current && current.length > 1) {
+        const pts = wobble(densify(current, S * 0.008), S * 0.002 * L, env.seed + shading.length * 13)
+        shading.push(make(pts, base * 1.3 * (0.8 + 0.4 * rand())))
+      }
+      current = null
+    }
+    for (const run of runs) {
+      const a = run.points[0]
+      const b = run.points[run.points.length - 1]
+      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
+      const dir = { x: (b.x - a.x) / len, y: (b.y - a.y) / len }
+      const perp = { x: -dir.y, y: dir.x }
+      const over = () => S * 0.012 * L * (0.3 + 0.7 * rand())
+      const jit = () => spacing * 0.35 * L * (rand() - 0.5)
+      const o1 = over()
+      const o2 = over()
+      const j1 = jit()
+      const j2 = jit()
+      const start = { x: a.x - dir.x * o1 + perp.x * j1, y: a.y - dir.y * o1 + perp.y * j1 }
+      const end = { x: b.x + dir.x * o2 + perp.x * j2, y: b.y + dir.y * o2 + perp.y * j2 }
+      const prev: Vec | undefined = current ? (current as Vec[])[(current as Vec[]).length - 1] : undefined
+      // Keep the pen down across to the next row when it starts close by: a zigzag scribble.
+      if (current && prev && Math.hypot(prev.x - start.x, prev.y - start.y) < spacing * 2.6) (current as Vec[]).push(start, end)
+      else {
+        finish()
+        current = [start, end]
+      }
+    }
+    finish()
+    return { strokes: [...outline, ...shading], outlineLength: outline.reduce((n, s) => n + s.length, 0) }
+  })
+}
+
+/** Finished strokes are drawn from a shape made once; only the stroke being drawn is rebuilt each frame. */
+function drawSketch(ctx: CanvasRenderingContext2D, env: Env, p: Params, strokes: Stroke[], budget: number, color: string): Vec | null {
+  const shapes = memo(env, `sketchShapes:${p.spacing}:${p.angle}:${p.contour}:${p.cross}:${p.looseness}:${p.pen}`, () => [] as (Path2D | null)[])
+  let remaining = budget
+  let pen: Vec | null = null
+  ctx.save()
+  ctx.fillStyle = color
+  for (let i = 0; i < strokes.length && remaining > 0; i++) {
+    const s = strokes[i]
+    if (remaining >= s.length) {
+      if (shapes[i] === undefined) shapes[i] = strokePath(s.points, s.size, 0.6)
+      const shape = shapes[i]
+      if (shape) ctx.fill(shape)
+      remaining -= s.length
+      pen = s.points[s.points.length - 1]
+    } else {
+      const amount = remaining / s.length
+      drawStroke(ctx, s.points, { size: s.size, color, thinning: 0.6 }, amount)
+      pen = pointAlong(s.points, amount)
+      remaining = 0
+    }
+  }
+  ctx.restore()
+  return pen
+}
+
+function isSketchy(p: Params) {
+  return p.style !== 'precise'
+}
+
 /**
  * "Plot time" sets the pen speed for the outline, as if the whole drawing ran at that speed.
  * The fill then runs `fillSpeed` times faster on average, eased in and out if chosen.
  */
 function timing(env: Env, p: Params) {
-  const { lines, outlineLength } = plotPaths(env, p)
-  const total = totalLength(lines)
+  const sketch = isSketchy(p) ? sketchStrokes(env, p) : null
+  const { lines, outlineLength } = sketch ? { lines: [] as Polyline[], outlineLength: sketch.outlineLength } : plotPaths(env, p)
+  const total = sketch ? sketch.strokes.reduce((n, s) => n + s.length, 0) : totalLength(lines)
   const resolveTime = p.resolve ? 0.5 : 0
   const plotTime = Number(p.inLength) - resolveTime
   const outlineTime = total > 0 ? (plotTime * outlineLength) / total : 0
@@ -74,16 +179,19 @@ function timing(env: Env, p: Params) {
   // Scale both phases if the loop's 7.2 s cap shortened the plot.
   const squeeze = (plotEnd - b.inStart) / (outlineTime + fillTime)
   const fillStart = b.inStart + outlineTime * squeeze
-  return { lines, outlineLength, total, resolveTime, b, plotEnd, fillStart }
+  return { lines, sketch, outlineLength, total, resolveTime, b, plotEnd, fillStart }
 }
 
 /** A pen plotter outlines the logo, hatches the fill, and the paper feeds away. */
 export const plotter: LabVariant = {
   id: 'plotter',
   title: 'Plotter',
-  description: 'A pen plotter traces the logo’s outlines at a steady speed, then hatches the fill line by line, speeding up and slowing down. The paper feeds out to loop.',
+  description:
+    'The logo is drawn loosely by hand, outlines first, then scribbled shading that runs past the edges, before the crisp logo snaps in over the sketch. A precise pen-plotter style is also available. The paper feeds out to loop.',
   inspiration: 'Pen plotters and early computer art: Vera Molnár, Frieder Nake, AxiDraw drawings',
   params: [
+    { kind: 'select', key: 'style', label: 'Style', options: [{ value: 'sketchy', label: 'Sketchy' }, { value: 'precise', label: 'Precise (plotter)' }], default: 'sketchy' },
+    { kind: 'range', key: 'looseness', label: 'Looseness (sketchy)', min: 0, max: 1, step: 0.05, default: 0.6 },
     { kind: 'range', key: 'inLength', label: 'Plot time (s)', min: 2, max: 5.2, step: 0.1, default: 4 },
     { kind: 'range', key: 'fillSpeed', label: 'Fill speed (× outline)', min: 1, max: 3, step: 0.05, default: 1.75 },
     { kind: 'toggle', key: 'fillEase', label: 'Ease the fill in and out', default: true },
@@ -95,22 +203,30 @@ export const plotter: LabVariant = {
     { kind: 'toggle', key: 'cross', label: 'Cross-hatch', default: false },
     { kind: 'toggle', key: 'travel', label: 'Show pen-up moves', default: true },
     { kind: 'toggle', key: 'resolve', label: 'Resolve to real logo', default: true },
+    CELEBRATE_PARAM,
   ],
   settle(env, p) {
-    return timing(env, p).b.inEnd
+    const { b, plotEnd } = timing(env, p)
+    // In the sketchy style the logo snaps in as soon as the drawing is done.
+    return isSketchy(p) && p.resolve ? plotEnd + 0.05 : b.inEnd
+  },
+  ui(env, t, p) {
+    const { b, plotEnd } = timing(env, p)
+    return { tool: t >= b.inStart && t < plotEnd ? 'draw' : 'select' }
   },
   draw(ctx, env, t, p) {
-    const { lines, outlineLength, total, b, plotEnd, fillStart } = timing(env, p)
+    const { lines, sketch, outlineLength, total, b, plotEnd, fillStart } = timing(env, p)
     const { stage, p: sp } = stageAt(t, b)
     const color = inkColor(env, p)
     const pen = env.S * Number(p.pen) * 0.01
     const resolveOn = Boolean(p.resolve)
+    const drawAll = (budget: number) => (sketch ? drawSketch(ctx, env, p, sketch.strokes, budget, color) : drawPolylines(ctx, lines, budget, pen, color))
 
     const finished = (alphaPlot: number, alphaLogo: number) => {
       if (alphaPlot > 0) {
         ctx.save()
         ctx.globalAlpha *= alphaPlot
-        drawPolylines(ctx, lines, total, pen, color)
+        drawAll(total)
         ctx.restore()
       }
       drawLogo(ctx, env, alphaLogo)
@@ -139,9 +255,26 @@ export const plotter: LabVariant = {
       budget = outlineLength + (total - outlineLength) * (p.fillEase ? easeInOutSine(f) : f)
     }
     if (t < plotEnd) {
-      if (p.travel) drawTravel(ctx, env, lines, budget, color)
-      const at = drawPolylines(ctx, lines, budget, pen, color)
-      if (at) drawPenHead(ctx, env, at, color)
+      if (p.travel && !sketch) drawTravel(ctx, env, lines, budget, color)
+      const at = drawAll(budget)
+      if (at) {
+        if (sketch) tldrawCursor(ctx, env, at)
+        else drawPenHead(ctx, env, at, color)
+      }
+    } else if (sketch && resolveOn) {
+      // The pristine logo snaps in over the sketch, a touch large, and settles; the loose marks
+      // that run past its edges linger for a moment, then fade.
+      const k = progress(t, plotEnd, b.inEnd)
+      ctx.save()
+      ctx.globalAlpha *= 1 - easeInCubic(clamp(k / 0.9))
+      drawAll(total)
+      ctx.restore()
+      const settle = clamp(k / 0.6)
+      const scale = settle >= 1 ? 1 : 1 + 0.05 * (1 - easeOutCubic(settle))
+      const r = env.rect
+      const cx = r.x + r.w / 2
+      const cy = r.y + r.h / 2
+      drawLogo(ctx, env, clamp(k / 0.08), { x: cx - (r.w * scale) / 2, y: cy - (r.h * scale) / 2, w: r.w * scale, h: r.h * scale })
     } else {
       const k = easeInOutCubic(progress(t, plotEnd, b.inEnd))
       finished(resolveOn ? 1 - k : 1, resolveOn ? k : 0)

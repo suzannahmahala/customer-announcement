@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ParamControl } from '../components/ParamControl'
 import { ensureAssets } from '../lib/assets'
 import { ANIMATION_IDS, ANIMATIONS as LAB_VARIANTS } from '../lib/animations'
-import { drawCanvasUi } from '../lib/animations/canvasUi'
-import { captionAlpha, drawCaption, type CaptionMode, type CaptionPosition, type CaptionSize } from '../lib/animations/caption'
+import { type CaptionMode, type CaptionPosition, type CaptionSize } from '../lib/animations/caption'
 import { buildEnv } from '../lib/animations/env'
+import { drawAnimationFrame } from '../lib/animations/frame'
 import { defaults, LOOP, type Env, type LabVariant, type Params, type ParamValue } from '../lib/animations/kit'
 import { getLogo, getProject } from '../lib/db'
 import { prepareLogo, type PreparedLogo } from '../lib/logo'
@@ -407,11 +407,7 @@ function renderTo(canvas: HTMLCanvasElement, v: LabVariant, env: Env, t: number,
   ctx.setTransform(pw / env.W, 0, 0, ph / env.H, 0, 0)
   ctx.fillStyle = env.theme.background
   ctx.fillRect(0, 0, env.W, env.H)
-  ctx.save()
-  v.draw(ctx, env, t, p)
-  ctx.restore()
-  if (env.caption) drawCaption(ctx, env.caption, env.theme.ink, captionAlpha(mode, t, v.settle(env, p)))
-  if (ui) drawCanvasUi(ctx, env.W, env.H, env.theme)
+  drawAnimationFrame(ctx, env, v, t, p, { captionMode: mode, canvasUi: ui, toolFollowsAnimation: true })
 }
 
 /**
@@ -439,11 +435,7 @@ function checkLoop(v: LabVariant, env: Env, p: Params, mode: CaptionMode, ui: bo
     ctx.setTransform(w / env.W, 0, 0, h / env.H, 0, 0)
     ctx.fillStyle = env.theme.background
     ctx.fillRect(0, 0, env.W, env.H)
-    ctx.save()
-    v.draw(ctx, env, (i / frames) * LOOP, p)
-    ctx.restore()
-    if (env.caption) drawCaption(ctx, env.caption, env.theme.ink, captionAlpha(mode, (i / frames) * LOOP, v.settle(env, p)))
-    if (ui) drawCanvasUi(ctx, env.W, env.H, env.theme)
+    drawAnimationFrame(ctx, env, v, (i / frames) * LOOP, p, { captionMode: mode, canvasUi: ui, toolFollowsAnimation: true })
     const d = ctx.getImageData(0, 0, w, h).data.slice()
     if (prev) diffs.push(diff(d, prev))
     else first = d

@@ -1,8 +1,8 @@
 import { drawCursor } from '../cursor'
-import { easeInOutCubic, lerpVec, progress, seededRandom, spline, type Vec } from '../motion'
-import { densify, drawStroke, wobble } from '../strokes'
-import { TLDRAW_CURSOR_COLOR } from '../theme'
-import type { Beats, Env, Rect } from './kit'
+import { clamp, easeInOutCubic, easeOutCubic, lerpVec, progress, seededRandom, spline, type Vec } from '../motion'
+import { densify, drawStroke, partialPoints, wobble } from '../strokes'
+import { PALETTE, TLDRAW_CURSOR_COLOR } from '../theme'
+import type { Beats, Env, ParamDef, Rect } from './kit'
 
 /** A zigzag scribble over a rectangle, like tldraw’s eraser trail. */
 export function scribble(r: Rect, zigs: number, seed: number): Vec[] {
@@ -26,6 +26,13 @@ export function eraserColor(env: Env) {
 
 export function drawTrail(ctx: CanvasRenderingContext2D, env: Env, path: Vec[], amount: number, alpha = 1) {
   drawStroke(ctx, path, { size: env.S * 0.012, color: env.theme.eraser, alpha, thinning: 0 }, amount)
+}
+
+/** Only the stretch of a path between two amounts (0 – 1), as tldraw's eraser trail shrinks from its tail. */
+export function pathWindow(path: Vec[], from: number, to: number): Vec[] {
+  const head = partialPoints(path, to)
+  const tail = partialPoints(path, from)
+  return head.slice(Math.max(0, tail.length - 1))
 }
 
 export function offscreenPoint(env: Env, side: 'left' | 'right' | 'top' | 'bottom', along = 0.6): Vec {
@@ -69,8 +76,12 @@ export function eraseOut(ctx: CanvasRenderingContext2D, env: Env, t: number, b: 
   const p = progress(t, b.outStart, b.outEnd)
   const erased = t >= b.outEnd
   const logoAlpha = erased ? 0 : 1 - 0.7 * progress(t, b.outStart, b.outStart + 0.15)
-  if (t >= b.outStart && t < b.outEnd + 0.35) {
-    drawTrail(ctx, env, path, p, 1 - progress(t, b.outEnd, b.outEnd + 0.35))
+  // The trail follows the cursor and shrinks from its tail, as tldraw's eraser does, so it
+  // never sits on its own over an empty canvas.
+  if (t >= b.outStart && t < b.outEnd + 0.2) {
+    const tail = clamp(p - 0.35 + progress(t, b.outEnd, b.outEnd + 0.2) * 0.35)
+    const part = pathWindow(path, tail, p)
+    if (part.length > 1) drawStroke(ctx, part, { size: env.S * 0.012, color: env.theme.eraser, thinning: 0 })
   }
   const end = path[path.length - 1]
   if (withCursor) {
@@ -83,4 +94,71 @@ export function eraseOut(ctx: CanvasRenderingContext2D, env: Env, t: number, b: 
     }
   }
   return { logoAlpha, cursorEnd: end }
+}
+
+// ── Landing marks ──
+// A quick burst of hand-drawn lines either side of the logo as it lands: a small, celebratory
+// moment shared by every animation. Lines grow out, then fly off and are gone 0.6 s later.
+
+const MARK_GROW = 0.18
+const MARK_TOTAL = 0.6
+const MARK_COLOURS = [PALETTE.blue, PALETTE.orange, PALETTE.violet, PALETTE.green, PALETTE.red, PALETTE.yellow]
+
+export const CELEBRATE_PARAM: ParamDef = {
+  kind: 'select',
+  key: 'celebrate',
+  label: 'Landing marks',
+  options: [
+    { value: 'tldraw', label: 'tldraw colours' },
+    { value: 'logo', label: 'Logo colour' },
+    { value: 'off', label: 'Off' },
+  ],
+  default: 'tldraw',
+}
+
+/** Where along each mark its tail and head are (0 – 1), or null when no marks are showing. */
+export function landingMarkState(t: number, at: number): { head: number; tail: number } | null {
+  const local = t - at
+  if (local < 0 || local >= MARK_TOTAL) return null
+  const head = easeOutCubic(clamp(local / MARK_GROW))
+  const tail = easeOutCubic(clamp((local - MARK_GROW) / (MARK_TOTAL - MARK_GROW)))
+  return { head, tail }
+}
+
+export function drawLandingMarks(ctx: CanvasRenderingContext2D, env: Env, t: number, at: number, mode: string) {
+  const state = landingMarkState(t, at)
+  if (!state || mode === 'off') return
+  const r = env.rect
+  const S = env.S
+  const cx = r.x + r.w / 2
+  const cy = r.y + r.h / 2
+  // Three lines each side, starting on an ellipse a little outside the logo and fanning out at
+  // the same angles they start at, so together they read as a burst.
+  const rx = r.w / 2 + S * 0.03
+  const ry = r.h / 2 + S * 0.03
+  const len = S * 0.07
+  const spread = [-0.55, 0, 0.55]
+  const rand = seededRandom(env.seed + 77)
+  let i = 0
+  for (const base of [Math.PI, 0]) {
+    for (const a of spread) {
+      const angle = base + a + (rand() - 0.5) * 0.1
+      const o = { x: cx + Math.cos(angle) * rx, y: cy + Math.sin(angle) * ry }
+      const dir = { x: Math.cos(angle), y: Math.sin(angle) }
+      const from = state.tail * len
+      const to = state.head * len
+      if (to - from > S * 0.002) {
+        const pts = densify(
+          [
+            { x: o.x + dir.x * from, y: o.y + dir.y * from },
+            { x: o.x + dir.x * to, y: o.y + dir.y * to },
+          ],
+          S * 0.004,
+        )
+        const color = mode === 'logo' ? env.brand : MARK_COLOURS[i % MARK_COLOURS.length]
+        drawStroke(ctx, pts, { size: S * 0.0075, color, thinning: 0.3 })
+      }
+      i++
+    }
+  }
 }

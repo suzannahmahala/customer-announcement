@@ -1,7 +1,7 @@
 import { getAnimation, type AnimationId } from './animations'
 import { drawCanvasUi } from './animations/canvasUi'
-import { captionAlpha, drawCaption } from './animations/caption'
 import { buildEnv } from './animations/env'
+import { drawAnimationFrame } from './animations/frame'
 import type { PreparedLogo } from './logo'
 import { paramsFor } from './settings'
 import { resolveTheme } from './theme'
@@ -33,12 +33,9 @@ export function renderFrame(
   ctx.fillRect(0, 0, W, H)
   if (env) {
     const animation = getAnimation(settings.animation)
-    const params = paramsFor(settings, animation.id as AnimationId)
-    ctx.save()
-    animation.draw(ctx, env, t, params)
-    ctx.restore()
-    if (env.caption) drawCaption(ctx, env.caption, env.theme.ink, captionAlpha('fade', t, animation.settle(env, params)))
+    drawAnimationFrame(ctx, env, animation, t, paramsFor(settings, animation.id as AnimationId), { canvasUi: settings.canvasUi })
+  } else if (settings.canvasUi) {
+    drawCanvasUi(ctx, W, H, theme)
   }
-  if (settings.canvasUi) drawCanvasUi(ctx, W, H, theme)
   ctx.restore()
 }
