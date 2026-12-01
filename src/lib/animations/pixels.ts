@@ -1,3 +1,5 @@
+// Not offered at the moment: Pixel resolve was set aside on 1 Dec 2026 ("for now") to focus on
+// the other four animations. Kept so it can come back; see ANIMATIONS in index.ts.
 import { clamp, easeInOutCubic, progress, seededRandom } from '../motion'
 import { bayer, beats, drawLogo, memo, stageAt, type Env, type LabVariant } from './kit'
 

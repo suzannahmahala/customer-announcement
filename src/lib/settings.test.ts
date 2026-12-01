@@ -45,6 +45,12 @@ describe('migrateSettings', () => {
     expect(migrateSettings({ animation: 'bogus' }).animation).toBe('dragged')
   })
 
+  it('opens videos made with Pixel resolve, set aside on 1 Dec 2026, as Dragged in', () => {
+    const s = migrateSettings({ animation: 'pixels', animationParams: { pixels: { pixel: 24 }, zoom: { depth: 12 } } })
+    expect(s.animation).toBe('dragged')
+    expect(s.animationParams).toEqual({ zoom: { depth: 12 } })
+  })
+
   it('clamps the logo size to 70% to 130%', () => {
     expect(migrateSettings({ logoSize: 5 }).logoSize).toBe(1.3)
     expect(migrateSettings({ logoSize: 0.1 }).logoSize).toBe(0.7)
@@ -73,23 +79,23 @@ describe('migrateSettings', () => {
 
 describe('animation settings', () => {
   it('overlays a video’s changes on the defaults and drops unknown keys', () => {
-    const s = { ...DEFAULT_SETTINGS, animationParams: { pixels: { pixel: 24, bogus: 1 } } }
-    const p = paramsFor(s, 'pixels')
-    expect(p.pixel).toBe(24)
-    expect(p.steps).toBe(defaults(getAnimation('pixels')).steps)
+    const s = { ...DEFAULT_SETTINGS, animationParams: { zoom: { depth: 12, bogus: 1 } } }
+    const p = paramsFor(s, 'zoom')
+    expect(p.depth).toBe(12)
+    expect(p.density).toBe(defaults(getAnimation('zoom')).density)
     expect(p).not.toHaveProperty('bogus')
   })
 
   it('keeps each animation’s own changes when switching between them', () => {
-    let s = setParam(DEFAULT_SETTINGS, 'pixels', 'pixel', 24)
+    let s = setParam(DEFAULT_SETTINGS, 'zoom', 'depth', 12)
+    s = { ...s, animation: 'plotter' }
     s = { ...s, animation: 'zoom' }
-    s = { ...s, animation: 'pixels' }
-    expect(paramsFor(s, 'pixels').pixel).toBe(24)
+    expect(paramsFor(s, 'zoom').depth).toBe(12)
   })
 
   it('clears an animation’s changes on reset', () => {
-    const s = resetParams(setParam(DEFAULT_SETTINGS, 'pixels', 'pixel', 24), 'pixels')
-    expect(s.animationParams).not.toHaveProperty('pixels')
-    expect(paramsFor(s, 'pixels').pixel).toBe(defaults(getAnimation('pixels')).pixel)
+    const s = resetParams(setParam(DEFAULT_SETTINGS, 'zoom', 'depth', 12), 'zoom')
+    expect(s.animationParams).not.toHaveProperty('zoom')
+    expect(paramsFor(s, 'zoom').depth).toBe(defaults(getAnimation('zoom')).depth)
   })
 })

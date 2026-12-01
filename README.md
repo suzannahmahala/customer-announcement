@@ -27,7 +27,7 @@ npm run dev
 
 - **Dashboard** (`/`): past videos with thumbnails and which animation each used; create, duplicate, delete.
 - **Editor** (`/p/:id`): upload a logo, pick an animation and its settings, add an optional caption above or below the logo, set the logo size and canvas (auto, light or dark, with or without the tldraw toolbar), pick export sizes, export MP4s.
-- **Loop lab** (`/lab.html`): all five animations side by side, with every setting. "Compare all five side by side" in the editor opens it showing that video exactly as it would export; changes there are a preview and aren't saved. Opened directly, it is the page for tuning the animations, and "Copy settings" exports what was tuned.
+- **Loop lab** (`/lab.html`): all four animations side by side, with every setting. "Compare all four side by side" in the editor opens it showing that video exactly as it would export; changes there are a preview and aren't saved. Opened directly, it is the page for tuning the animations, and "Copy settings" exports what was tuned.
 
 Everything is stored locally: videos in IndexedDB (`logo-loops` database), the lab's tuning in `localStorage` (`loop-lab:v1`). Export uses WebCodecs (H.264) + `mp4-muxer`, so it needs a recent Chrome, Edge or Safari.
 
@@ -39,9 +39,10 @@ Every loop holds the finished logo across the loop point: the animation starts l
 
 - **Dragged in** (`src/lib/animations/dragged.ts`): a cursor with the customer's name deletes the logo, then drags it back in from the edge until it snaps into place.
 - **Highlighter reveal** (`highlighter.ts`): the eraser takes the logo away and highlighter strokes uncover it again, then the highlight fades.
-- **Pixel resolve** (`pixels.ts`): pixels in the logo's colours switch on in a dithered order, close up into a solid blocky logo, then the edges smooth into the real logo.
 - **Zoom** (`zoom.ts`): the camera pulls back to show a whole canvas of frames and shapes, then zooms back in.
 - **Plotter** (`plotter.ts`): a pen plotter outlines the logo, hatches the fill, and the real logo resolves; the paper feeds out to loop.
+
+Pixel resolve (`pixels.ts`) and Shapes (`shapes.ts`) are set aside for now: their code is kept but they aren't offered.
 
 **The tldraw toolbar.** On by default: tldraw's bottom toolbar and the undo/redo bar above it, drawn over the canvas as in tldraw's own customer posts on X (`canvasUi.ts`). The logo and caption keep clear of it. It follows the canvas theme.
 

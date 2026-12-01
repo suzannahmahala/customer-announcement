@@ -8,7 +8,6 @@ import { ParamControl } from './ParamControl'
 export const MAIN_PARAMS: Record<AnimationId, string[]> = {
   dragged: ['from'],
   highlighter: ['color'],
-  pixels: ['pixel'],
   zoom: ['depth'],
   plotter: ['ink'],
 }
@@ -17,7 +16,6 @@ export const MAIN_PARAMS: Record<AnimationId, string[]> = {
 const SUMMARIES: Record<AnimationId, string> = {
   dragged: 'A cursor deletes the logo, then drags it back in until it snaps into place.',
   highlighter: 'The eraser takes the logo away and highlighter strokes uncover it again.',
-  pixels: 'Pixels in the logo’s colours switch on, close up and sharpen into the logo.',
   zoom: 'The camera pulls back to show a whole canvas, then zooms back in.',
   plotter: 'A pen plotter outlines the logo and hatches it in, then it resolves.',
 }
@@ -57,7 +55,7 @@ export function AnimationPanel({
         ))}
       </div>
       <a className="link-button" href={`/lab.html?video=${encodeURIComponent(videoId)}`} target="_blank" rel="noreferrer">
-        Compare all five side by side
+        Compare all four side by side
       </a>
 
       {id === 'dragged' && (
