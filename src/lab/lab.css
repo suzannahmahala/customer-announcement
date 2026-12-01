@@ -161,9 +161,16 @@ body {
 
 .lab-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   padding: 16px 20px 40px;
+}
+
+/* Four animations: two by two, or one column when two would be too narrow to read. */
+@media (max-width: 960px) {
+  .lab-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .focused .lab-grid {
