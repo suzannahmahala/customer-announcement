@@ -1,5 +1,5 @@
 import { drawCursor } from '../cursor'
-import { clamp, easeInOutCubic, easeOutCubic, lerpVec, progress, seededRandom, spline, type Vec } from '../motion'
+import { clamp, easeInOutCubic, lerpVec, progress, seededRandom, spline, type Vec } from '../motion'
 import { densify, drawStroke, partialPoints, wobble } from '../strokes'
 import { PALETTE, TLDRAW_CURSOR_COLOR } from '../theme'
 import type { Beats, Env, ParamDef, Rect } from './kit'
@@ -124,8 +124,10 @@ export const CELEBRATE_PARAM: ParamDef = {
 export function landingMarkState(t: number, at: number): { head: number; tail: number } | null {
   const local = t - at
   if (local < 0 || local >= MARK_TOTAL) return null
-  const head = easeOutCubic(clamp(local / MARK_GROW))
-  const tail = easeOutCubic(clamp((local - MARK_GROW) / (MARK_TOTAL - MARK_GROW)))
+  // Both ease in and out: each mark starts growing gently, speeds up, and settles at full
+  // length; then its tail sets off gently, speeds up, and slows as it catches the head.
+  const head = easeInOutCubic(clamp(local / MARK_GROW))
+  const tail = easeInOutCubic(clamp((local - MARK_GROW) / (MARK_TOTAL - MARK_GROW)))
   return { head, tail }
 }
 
