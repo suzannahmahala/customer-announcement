@@ -4,7 +4,7 @@ import { hashString } from '../motion'
 import { resolveTheme } from '../theme'
 import { NAME_MAX_LENGTH, type Settings } from '../types'
 import { canvasUiLayout } from './canvasUi'
-import { creditFont, layoutText, measureCaption, measureWith } from './caption'
+import { layoutText, measureCaption, measureWith } from './caption'
 import { placeLogo, type Env } from './kit'
 import { noteColor, noteFont } from './note'
 
@@ -30,7 +30,7 @@ export function buildEnv(W: number, H: number, settings: Settings, logo: Prepare
   if (!assets || !logo) return null
   if (!logoIds.has(logo)) logoIds.set(logo, nextLogoId++)
   const s = settings
-  const key = [W, H, logoIds.get(logo), s.logoSize, s.theme, s.canvasUi, s.captionText, s.captionSize, s.captionPosition, s.captionStyle, s.captionColor, s.tldrawCredit, s.customerName].join('|')
+  const key = [W, H, logoIds.get(logo), s.logoSize, s.theme, s.canvasUi, s.captionText, s.captionSize, s.captionPosition, s.captionStyle, s.captionColor, s.customerName].join('|')
   const hit = cache.get(key)
   if (hit) return hit
 
@@ -42,8 +42,8 @@ export function buildEnv(W: number, H: number, settings: Settings, logo: Prepare
     W,
     H,
     placeLogo(W, H, logo, s.logoSize),
-    { text: s.captionText, size: s.captionSize, position: s.captionPosition, style: s.captionStyle, color: noteColor(s.captionColor, theme, logo.brandColors), credit: s.tldrawCredit },
-    { plain: measureCaption, hand: measureWith(noteFont), credit: measureWith(creditFont) },
+    { text: s.captionText, size: s.captionSize, position: s.captionPosition, style: s.captionStyle, color: noteColor(s.captionColor, theme, logo.brandColors) },
+    { plain: measureCaption, hand: measureWith(noteFont) },
     reserve,
   )
   const env: Env = {
@@ -58,7 +58,6 @@ export function buildEnv(W: number, H: number, settings: Settings, logo: Prepare
     seed,
     cache: new Map(),
     caption: placed.caption,
-    credit: placed.credit,
     note: placed.note,
     ui: s.canvasUi,
   }

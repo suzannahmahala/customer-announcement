@@ -1,4 +1,4 @@
-import { DRAW_FONT, SANS_FONT } from '../assets'
+import { SANS_FONT } from '../assets'
 import { clamp, easeInOutCubic } from '../motion'
 import { LOOP, OUT_START, TEXT_FADE_OUT, type Caption, type Note, type Rect } from './kit'
 import { measureNote, placeNote } from './note'
@@ -41,17 +41,8 @@ export function captionTooSmall(W: number, H: number, text: string, size: Captio
   return fitted > 0 && fitted < Math.min(W, H) * CAPTION_SIZES.small - 0.5
 }
 
-/** Written under the logo when "× tldraw" is on. */
-export const CREDIT_TEXT = '× tldraw'
-/** "× tldraw" font size, and its gap from the logo, as shares of the frame's short side. */
-const CREDIT_SIZE = 0.04
-const CREDIT_GAP = 0.03
-/** Gap between a handwritten note and the logo (or "× tldraw"), with room for the arrow. */
+/** Gap between a handwritten note and the logo, with room for the arrow. */
 const NOTE_GAP = 0.15
-
-export function creditFont(size: number) {
-  return `700 ${size}px ${DRAW_FONT}`
-}
 
 export interface TextSpec {
   text: string
@@ -60,21 +51,17 @@ export interface TextSpec {
   style: CaptionStyle
   /** Colour of a handwritten note. */
   color: string
-  /** Write "× tldraw" under the logo. */
-  credit: boolean
 }
 
-/** Text measurers for the plain caption, the handwritten note and "× tldraw". */
+/** Text measurers for the plain caption and the handwritten note. */
 export interface Measures {
   plain: Measure
   hand: Measure
-  credit: Measure
 }
 
 /**
- * Places the logo with its optional text, centred as one group, top to bottom:
- * - plain text above, the logo, "× tldraw", plain text below;
- * - or a handwritten note above, the logo, "× tldraw", a handwritten note below.
+ * Places the logo with its optional text, plain or a handwritten note, above or below it,
+ * centred as one group.
  * Text shrinks to fit the frame width rather than overflow, as in the original prototype.
  * Only the logo shrinks to make room: the group must fit 80% of the frame height, and the
  * space left between two `reserve` strips at the top and bottom (for the tldraw toolbar).
@@ -87,23 +74,21 @@ export function layoutText(
   spec: TextSpec,
   measures: Measures,
   reserve = 0,
-): { rect: Rect; caption: Caption | null; credit: Caption | null; note: Note | null } {
+): { rect: Rect; caption: Caption | null; note: Note | null } {
   const S = Math.min(W, H)
   const line = spec.text.trim()
   const above = spec.position === 'above'
   const plain = line && spec.style === 'plain' ? fitCaptionSize(W, H, line, spec.size, measures.plain) : 0
   const plainGap = plain ? Math.max(plain * 1.2, S * 0.04) : 0
   const hand = line && spec.style === 'handwritten' ? measureNote(W, H, line, spec.size, measures.hand) : null
-  const creditSize = spec.credit ? S * CREDIT_SIZE : 0
 
-  // Heights of everything but the logo, then the logo's share of what's left.
-  const creditBlock = spec.credit ? S * CREDIT_GAP + creditSize : 0
+  // Height of the text and its gap, then the logo's share of what's left.
   const textBlock = plain ? plainGap + plain : hand ? S * NOTE_GAP + hand.height : 0
-  const room = Math.min(H * 0.8, H - 2 * reserve) - creditBlock - textBlock
+  const room = Math.min(H * 0.8, H - 2 * reserve) - textBlock
   const k = Math.max(0.1, Math.min(1, room / art.h))
   const w = art.w * k
   const h = art.h * k
-  let y = (H - (h + creditBlock + textBlock)) / 2
+  let y = (H - (h + textBlock)) / 2
 
   let caption: Caption | null = null
   let noteTop = 0
@@ -116,21 +101,13 @@ export function layoutText(
   }
   const rect = { x: art.x + (art.w - w) / 2, y, w, h }
   y += h
-  let credit: Caption | null = null
-  let creditBox: Rect | null = null
-  if (spec.credit) {
-    credit = { text: CREDIT_TEXT, size: creditSize, x: rect.x + w / 2, y: y + S * CREDIT_GAP }
-    const cw = measures.credit(CREDIT_TEXT, creditSize)
-    creditBox = { x: credit.x - cw / 2, y: credit.y, w: cw, h: creditSize }
-    y += creditBlock
-  }
   if (!above && plain) caption = { text: line, size: plain, x: W / 2, y: y + plainGap }
   else if (!above && hand) noteTop = y + S * NOTE_GAP
 
   const note = hand
-    ? placeNote({ W, S, logo: rect, credit: creditBox, position: spec.position, text: line, size: hand.size, width: hand.width, y: noteTop + hand.height / 2, color: spec.color })
+    ? placeNote({ W, S, logo: rect, position: spec.position, text: line, size: hand.size, width: hand.width, y: noteTop + hand.height / 2, color: spec.color })
     : null
-  return { rect, caption, credit, note }
+  return { rect, caption, note }
 }
 
 /** A measurer for text in a given font, using a canvas. For use in the browser. */
@@ -161,12 +138,11 @@ export function captionAlpha(mode: CaptionMode, t: number, settle: number): numb
   return easeInOutCubic(clamp((t - inAt) / FADE_IN))
 }
 
-/** Draws a centred line of text: the plain caption, or "× tldraw" with `creditFont`. */
-export function drawCaption(ctx: CanvasRenderingContext2D, caption: Caption, color: string, alpha: number, font = captionFont) {
+export function drawCaption(ctx: CanvasRenderingContext2D, caption: Caption, color: string, alpha: number) {
   if (alpha <= 0) return
   ctx.save()
   ctx.globalAlpha *= alpha
-  ctx.font = font(caption.size)
+  ctx.font = captionFont(caption.size)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'top'
   ctx.fillStyle = color

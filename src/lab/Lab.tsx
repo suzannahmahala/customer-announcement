@@ -35,7 +35,6 @@ interface Saved {
   captionPosition: CaptionPosition
   captionStyle: CaptionStyle
   captionColor: NoteColor
-  tldrawCredit: boolean
   canvasUi: boolean
 }
 
@@ -81,7 +80,6 @@ export function Lab() {
   const [captionPosition, setCaptionPosition] = useState<CaptionPosition>(saved.captionPosition ?? 'below')
   const [captionStyle, setCaptionStyle] = useState<CaptionStyle>(saved.captionStyle ?? 'plain')
   const [captionColor, setCaptionColor] = useState<NoteColor>(saved.captionColor ?? 'blue')
-  const [tldrawCredit, setTldrawCredit] = useState(saved.tldrawCredit ?? false)
   const [canvasUi, setCanvasUi] = useState(saved.canvasUi ?? true)
   const videoId = useMemo(() => new URLSearchParams(window.location.search).get('video'), [])
   const [video, setVideo] = useState<VideoState>(videoId ? 'loading' : null)
@@ -124,7 +122,6 @@ export function Lab() {
       setCaptionPosition(st.captionPosition)
       setCaptionStyle(st.captionStyle)
       setCaptionColor(st.captionColor)
-      setTldrawCredit(st.tldrawCredit)
       setCaptionMode('fade')
       setParams(Object.fromEntries(ANIMATION_IDS.map((id) => [id, paramsFor(st, id)])))
       if (st.previewFormat in RATIOS) setRatio(st.previewFormat as Ratio)
@@ -150,8 +147,8 @@ export function Lab() {
   // A video opened from the editor is a preview: it never overwrites the lab's own tuning.
   useEffect(() => {
     if (previewOnly) return
-    save({ params, ratio, theme, size, sample, captionText, captionSize, captionMode, captionPosition, captionStyle, captionColor, tldrawCredit, canvasUi })
-  }, [params, ratio, theme, size, sample, captionText, captionSize, captionMode, captionPosition, captionStyle, captionColor, tldrawCredit, canvasUi, previewOnly, video])
+    save({ params, ratio, theme, size, sample, captionText, captionSize, captionMode, captionPosition, captionStyle, captionColor, canvasUi })
+  }, [params, ratio, theme, size, sample, captionText, captionSize, captionMode, captionPosition, captionStyle, captionColor, canvasUi, previewOnly, video])
 
   const { W, H } = RATIOS[ratio]
   const name = uploadName ? uploadName.replace(/\.\w+$/, '') : displayName(sample)
@@ -169,11 +166,10 @@ export function Lab() {
       captionPosition,
       captionStyle,
       captionColor,
-      tldrawCredit,
       customerName: typeof video === 'object' && video ? video.customerName : name,
     }
     return buildEnv(W, H, settings, logo)
-  }, [logo, ready, W, H, size, theme, canvasUi, name, video, captionText, captionSize, captionPosition, captionStyle, captionColor, tldrawCredit])
+  }, [logo, ready, W, H, size, theme, canvasUi, name, video, captionText, captionSize, captionPosition, captionStyle, captionColor])
 
   // ── One animation loop drives every canvas, so they all stay in sync ──
   const canvases = useRef(new Map<string, HTMLCanvasElement>())
@@ -236,7 +232,7 @@ export function Lab() {
   }
 
   const copySettings = async () => {
-    const text = JSON.stringify({ ratio, theme, logoSize: size, canvasUi, tldrawCredit, text: { captionText, captionSize, captionMode, captionPosition, captionStyle, captionColor }, variants: params }, null, 2)
+    const text = JSON.stringify({ ratio, theme, logoSize: size, canvasUi, text: { captionText, captionSize, captionMode, captionPosition, captionStyle, captionColor }, variants: params }, null, 2)
     try {
       await navigator.clipboard.writeText(text)
       setCopied(true)
@@ -293,7 +289,6 @@ export function Lab() {
           <Segmented value={ratio} onChange={setRatio} options={Object.entries(RATIOS).map(([k, r]) => ({ value: k as Ratio, label: r.label }))} />
           <Segmented value={theme} onChange={setTheme} options={[{ value: 'auto', label: 'Auto' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
           <Segmented value={canvasUi ? 'on' : 'off'} onChange={(v) => setCanvasUi(v === 'on')} options={[{ value: 'on', label: 'Toolbar' }, { value: 'off', label: 'No toolbar' }]} />
-          <Segmented value={tldrawCredit ? 'on' : 'off'} onChange={(v) => setTldrawCredit(v === 'on')} options={[{ value: 'off', label: 'Logo only' }, { value: 'on', label: '× tldraw' }]} />
           <label className="lab-field">
             <span>Size</span>
             <input type="range" min={0.6} max={1.4} step={0.01} value={size} onChange={(e) => setSize(Number(e.target.value))} />

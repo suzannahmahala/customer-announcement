@@ -73,14 +73,12 @@ function curve(a: Vec, c: Vec, b: Vec, n: number): Vec[] {
 
 /**
  * Places the note across the frame (its centre `y` is already set by the vertical layout) and
- * draws the arrow from it to the logo. `credit` is the "× tldraw" box, which the arrow keeps
- * clear of when the note is below the logo.
+ * draws the arrow from it to the logo.
  */
 export function placeNote(opts: {
   W: number
   S: number
   logo: Rect
-  credit: Rect | null
   position: CaptionPosition
   text: string
   size: number
@@ -88,55 +86,39 @@ export function placeNote(opts: {
   y: number
   color: string
 }): Note {
-  const { W, S, logo, credit, text, size, width, y, color } = opts
+  const { W, S, logo, text, size, width, y, color } = opts
   const above = opts.position === 'above'
-  const avoid = !above && credit ? credit : null
   const margin = 0.06 * S
 
-  // Across: start over the right-hand part of the logo (and well clear of "× tldraw" below),
-  // then move left as far as needed to stay inside the frame.
+  // Across: start over the right-hand part of the logo, then move left as far as needed to
+  // stay inside the frame.
   let left = Math.max(logo.x + logo.w / 2 + 0.06 * S, logo.x + 0.65 * logo.w)
-  if (avoid) left = Math.max(left, avoid.x + avoid.w + 0.24 * S)
   left = Math.max(margin, Math.min(left, W - margin - width))
   const x = left + width / 2
   const angle = NOTE_ANGLE
   const box = noteBounds({ x, y, width, size, angle })
 
-  // Where the arrow may land on the logo: away from its corners, and well right of "× tldraw",
-  // so it doesn't look as if it points at that instead.
-  // On a narrow logo that isn't possible, so it lands at the logo's right edge, never closer
-  // than 0.04 S to "× tldraw".
-  let lo = logo.x + 0.15 * logo.w
-  if (avoid) {
-    const clear = avoid.x + avoid.w
-    lo = Math.max(lo, clear + 0.04 * S, Math.min(clear + 0.1 * S, logo.x + logo.w))
-  }
-  const hi = Math.max(lo, logo.x + 0.85 * logo.w)
+  // Where the arrow may land on the logo: away from its corners.
+  const lo = logo.x + 0.15 * logo.w
+  const hi = logo.x + 0.85 * logo.w
   const land = (v: number) => Math.min(hi, Math.max(lo, v))
   const tipY = above ? logo.y - 0.025 * S : logo.y + logo.h + 0.025 * S
 
   let start: Vec
   let end: Vec
   let ctrl: Vec
-  if (avoid && avoid.x + avoid.w + 0.04 * S > logo.x + logo.w) {
-    // Below a logo narrower than "× tldraw" there is no room under the logo to its right: the
-    // arrow rises past "× tldraw" and lands on the logo's right side, arriving from the right.
-    end = { x: logo.x + logo.w + 0.025 * S, y: logo.y + 0.75 * logo.h }
-    start = { x: Math.max(left + 0.25 * width, end.x + 0.1 * S), y: box.y - 0.02 * S }
-    ctrl = { x: start.x, y: end.y }
-  } else if (left - 0.14 * S >= lo) {
+  if (left - 0.14 * S >= lo) {
     // From the start of the line: out sideways, then sweeping round to the logo, arriving a
     // little from the right, as a hand draws it.
     start = { x: left - 0.025 * S, y: y - (width / 2) * Math.sin(angle) }
     end = { x: land(left - 0.2 * S), y: tipY }
     ctrl = { x: Math.min(start.x, end.x + 0.04 * S), y: start.y }
   } else {
-    // No room beside the line: from under (or over) it, bowing to the left, or to the right
-    // when it has to keep clear of "× tldraw" on its left.
+    // No room beside the line: from under (or over) it, bowing to the left.
     const sx = Math.max(left + 0.25 * width, lo + 0.05 * S)
     start = { x: sx, y: above ? box.y + box.h + 0.02 * S : box.y - 0.02 * S }
     end = { x: land(sx - 0.05 * S), y: tipY }
-    ctrl = { x: (start.x + end.x) / 2 + (avoid ? 0.08 : -0.08) * S, y: (start.y + end.y) / 2 }
+    ctrl = { x: (start.x + end.x) / 2 - 0.08 * S, y: (start.y + end.y) / 2 }
   }
   const arrow = curve(start, ctrl, end, 24)
 

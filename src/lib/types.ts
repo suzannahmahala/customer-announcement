@@ -28,8 +28,6 @@ export interface Settings {
   captionStyle: CaptionStyle
   /** Colour of a handwritten note. */
   captionColor: NoteColor
-  /** "× tldraw" written under the logo. */
-  tldrawCredit: boolean
   formats: string[]
   previewFormat: string
 }
@@ -70,7 +68,6 @@ export const DEFAULT_SETTINGS: Settings = {
   captionPosition: 'below',
   captionStyle: 'plain',
   captionColor: 'blue',
-  tldrawCredit: false,
   formats: ['landscape', 'square', 'classic'],
   previewFormat: 'landscape',
 }

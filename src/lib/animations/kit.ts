@@ -29,7 +29,7 @@ export type ParamDef =
 
 export type Params = Record<string, ParamValue>
 
-/** A line of text centred under or over the logo: the plain caption, or "× tldraw". Drawn by the frame, not the animations. */
+/** An optional line of text centred under or over the logo. Drawn by the frame, not the animations. */
 export interface Caption {
   text: string
   /** Font size in frame pixels. */
@@ -75,8 +75,6 @@ export interface Env {
   /** Per-environment cache for expensive set-up (paths, grids). */
   cache: Map<string, unknown>
   caption?: Caption | null
-  /** "× tldraw" under the logo. */
-  credit?: Caption | null
   /** Handwritten text with an arrow to the logo, instead of a plain caption. */
   note?: Note | null
   /** The tldraw toolbar is shown, so an animation can use it (for example, click delete). */

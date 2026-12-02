@@ -3,7 +3,7 @@
 import { ensureAssets } from '../lib/assets'
 import { ANIMATION_IDS, type AnimationId } from '../lib/animations'
 import { canvasUiLayout } from '../lib/animations/canvasUi'
-import { CREDIT_TEXT, creditFont, measureCaption, type CaptionStyle } from '../lib/animations/caption'
+import { measureCaption, type CaptionStyle } from '../lib/animations/caption'
 import { noteBounds } from '../lib/animations/note'
 import { buildEnv } from '../lib/animations/env'
 import type { Rect } from '../lib/animations/kit'
@@ -26,7 +26,6 @@ interface TextCase {
   position: Settings['captionPosition']
   size: Settings['captionSize']
   style?: CaptionStyle
-  credit?: boolean
 }
 
 const TEXT_CASES: TextCase[] = [
@@ -36,8 +35,7 @@ const TEXT_CASES: TextCase[] = [
   { label: 'long text', text: 'A much longer line of text that has to shrink to fit the frame, '.repeat(2).slice(0, 120), position: 'below', size: 'medium' },
   { label: 'CJK and emoji', text: '百度 builds on tldraw 🎉', position: 'above', size: 'large' },
   { label: 'handwritten above', text: 'Welcome!', position: 'above', size: 'medium', style: 'handwritten' },
-  { label: 'handwritten below + credit', text: 'Welcome to tldraw, Replit!', position: 'below', size: 'large', style: 'handwritten', credit: true },
-  { label: 'text below + credit', text: 'Replit builds on tldraw', position: 'below', size: 'medium', credit: true },
+  { label: 'handwritten below', text: 'Welcome to tldraw, Replit!', position: 'below', size: 'large', style: 'handwritten' },
   { label: 'long handwritten CJK above', text: '百度 builds on tldraw 🎉 and a much longer line to shrink', position: 'above', size: 'large', style: 'handwritten' },
 ]
 
@@ -63,7 +61,6 @@ function combosFor(logoName: string): Combo[] {
         captionPosition: text.position,
         captionSize: text.size,
         captionStyle: text.style ?? 'plain',
-        tldrawCredit: text.credit ?? false,
         customerName: logoName,
         ...extra,
       },
@@ -140,16 +137,7 @@ async function runChecks(opts: { logos?: string[] } = {}): Promise<CheckReport> 
           if (overlap(box, env.rect)) report.layoutFailures.push(`${c.label}: text overlaps the logo`)
           boxes.push(['text', box])
         }
-        // "× tldraw" and the handwritten note: in the frame, off the logo, and (below) off the toolbar.
-        if (c.settings.tldrawCredit && !env.credit) report.layoutFailures.push(`${c.label}: "× tldraw" missing`)
-        if (env.credit) {
-          smallCtx.font = creditFont(env.credit.size)
-          const w = smallCtx.measureText(CREDIT_TEXT).width
-          const box = { x: env.credit.x - w / 2, y: env.credit.y, w, h: env.credit.size }
-          if (!inside(box, c.W, c.H)) report.layoutFailures.push(`${c.label}: "× tldraw" outside the frame`)
-          if (overlap(box, env.rect)) report.layoutFailures.push(`${c.label}: "× tldraw" overlaps the logo`)
-          boxes.push(['× tldraw', box])
-        }
+        // The handwritten note and its arrow: in the frame, off the logo and off the toolbar.
         if (c.settings.captionStyle === 'handwritten' && c.settings.captionText.trim() && !env.note) report.layoutFailures.push(`${c.label}: handwritten note missing`)
         if (env.note) {
           const box = noteBounds(env.note)
