@@ -35,6 +35,28 @@ describe('migrateSettings', () => {
     expect(s).not.toHaveProperty('endOn')
   })
 
+  it('leaves "× tldraw" off and the text plain for videos saved before these options', () => {
+    const s = migrateSettings({})
+    expect(s.tldrawCredit).toBe(false)
+    expect(s.captionStyle).toBe('plain')
+    expect(s.captionColor).toBe('blue')
+    expect(migrateSettings({ animation: 'zoom', endOn: 'lockup' }).tldrawCredit).toBe(false)
+  })
+
+  it('keeps "× tldraw", the text style and the colour', () => {
+    const s = migrateSettings({ tldrawCredit: true, captionStyle: 'handwritten', captionColor: 'logo' })
+    expect(s.tldrawCredit).toBe(true)
+    expect(s.captionStyle).toBe('handwritten')
+    expect(s.captionColor).toBe('logo')
+  })
+
+  it('ignores values it does not recognise', () => {
+    const s = migrateSettings({ tldrawCredit: 'yes', captionStyle: 'cursive', captionColor: 'pink' })
+    expect(s.tldrawCredit).toBe(false)
+    expect(s.captionStyle).toBe('plain')
+    expect(s.captionColor).toBe('blue')
+  })
+
   it('shows the tldraw toolbar unless it was turned off', () => {
     expect(migrateSettings({}).canvasUi).toBe(true)
     expect(migrateSettings({ canvasUi: false }).canvasUi).toBe(false)

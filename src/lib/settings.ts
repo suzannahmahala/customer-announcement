@@ -10,9 +10,9 @@ function pick<T extends string>(value: unknown, allowed: readonly T[], fallback:
 
 /**
  * Turns whatever a video has saved into the current settings shape: fills anything missing
- * from the defaults, drops fields that are no longer used (including the "× tldraw" end frame,
- * removed on 1 Dec 2026), and opens videos made with the earlier prototype's animations as
- * Dragged in.
+ * from the defaults, drops fields that are no longer used (including the old "× tldraw" end
+ * frame, `endOn`, removed on 1 Dec 2026; "× tldraw" is now its own setting, `tldrawCredit`),
+ * and opens videos made with the earlier prototype's animations as Dragged in.
  */
 export function migrateSettings(raw: unknown): Settings {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
@@ -28,6 +28,9 @@ export function migrateSettings(raw: unknown): Settings {
     captionText: typeof r.captionText === 'string' ? [...r.captionText].slice(0, CAPTION_MAX_LENGTH).join('') : DEFAULT_SETTINGS.captionText,
     captionSize: pick(r.captionSize, ['small', 'medium', 'large'], DEFAULT_SETTINGS.captionSize),
     captionPosition: pick(r.captionPosition, ['below', 'above'], DEFAULT_SETTINGS.captionPosition),
+    captionStyle: pick(r.captionStyle, ['plain', 'handwritten'], DEFAULT_SETTINGS.captionStyle),
+    captionColor: pick(r.captionColor, ['blue', 'logo', 'ink'], DEFAULT_SETTINGS.captionColor),
+    tldrawCredit: typeof r.tldrawCredit === 'boolean' ? r.tldrawCredit : DEFAULT_SETTINGS.tldrawCredit,
     formats: Array.isArray(r.formats) ? r.formats.filter((f): f is string => typeof f === 'string') : [...DEFAULT_SETTINGS.formats],
     previewFormat: typeof r.previewFormat === 'string' ? r.previewFormat : DEFAULT_SETTINGS.previewFormat,
   }

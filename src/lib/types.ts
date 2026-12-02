@@ -1,5 +1,5 @@
 import type { AnimationId } from './animations'
-import type { CaptionPosition, CaptionSize } from './animations/caption'
+import type { CaptionPosition, CaptionSize, CaptionStyle, NoteColor } from './animations/caption'
 import type { Params } from './animations/kit'
 
 export const LOOP_SECONDS = 8
@@ -24,6 +24,12 @@ export interface Settings {
   captionText: string
   captionSize: CaptionSize
   captionPosition: CaptionPosition
+  /** Plain text, or a handwritten note with an arrow to the logo. */
+  captionStyle: CaptionStyle
+  /** Colour of a handwritten note. */
+  captionColor: NoteColor
+  /** "× tldraw" written under the logo. */
+  tldrawCredit: boolean
   formats: string[]
   previewFormat: string
 }
@@ -62,6 +68,9 @@ export const DEFAULT_SETTINGS: Settings = {
   captionText: '',
   captionSize: 'medium',
   captionPosition: 'below',
+  captionStyle: 'plain',
+  captionColor: 'blue',
+  tldrawCredit: false,
   formats: ['landscape', 'square', 'classic'],
   previewFormat: 'landscape',
 }
