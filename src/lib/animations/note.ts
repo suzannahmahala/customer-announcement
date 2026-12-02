@@ -145,19 +145,31 @@ function writeTime(chars: number) {
   return clamp(0.35 + 0.045 * chars, 0.5, 1.1)
 }
 const ARROW_TIME = 0.35
+/** Room left after the note for the landing marks to draw before the loop ends. */
+const MARKS_ROOM = 0.45
+
+/** When the note's latest possible start is earlier than the landing, it starts early. */
+function noteStart(settle: number, chars: number) {
+  return Math.min(settle, LOOP - writeTime(chars) - ARROW_TIME - MARKS_ROOM)
+}
+
+/** When the arrow has finished drawing: the landing marks come after it. */
+export function noteFinish(settle: number, chars: number) {
+  return noteStart(settle, chars) + writeTime(chars) + ARROW_TIME
+}
 
 /**
  * How much of the note shows at time t (each 0 – 1).
  * `fade`: once the logo has landed (`settle`), the text writes itself on from left to right,
- * then the arrow draws in. It is all there across the loop point, and fades out as the logo
- * starts to leave, so the first and last frames match. A note that would not finish before
- * the loop ends starts early instead.
+ * then the arrow draws in (then the landing marks, see `noteFinish`). It is all there across
+ * the loop point, and fades out as the logo starts to leave, so the first and last frames
+ * match. A note that would not finish in time before the loop ends starts early instead.
  * `always`: fully drawn the whole loop.
  */
 export function noteState(mode: CaptionMode, t: number, settle: number, chars: number): { alpha: number; write: number; arrow: number } {
   if (mode === 'always') return { alpha: 1, write: 1, arrow: 1 }
   const wt = writeTime(chars)
-  const start = Math.min(settle, LOOP - wt - ARROW_TIME - 0.15)
+  const start = noteStart(settle, chars)
   if (t >= start) {
     return {
       alpha: 1,

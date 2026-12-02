@@ -1,6 +1,6 @@
 import { drawCanvasUi } from './canvasUi'
 import { captionAlpha, drawCaption, type CaptionMode } from './caption'
-import { drawNote, noteState } from './note'
+import { drawNote, noteFinish, noteState } from './note'
 import { drawLandingMarks } from './common'
 import type { Env, LabVariant, Params } from './kit'
 
@@ -24,7 +24,9 @@ export function drawAnimationFrame(ctx: CanvasRenderingContext2D, env: Env, anim
   animation.draw(ctx, env, t, p)
   ctx.restore()
   const settle = animation.settle(env, p)
-  if (p.celebrate !== undefined) drawLandingMarks(ctx, env, t, settle, String(p.celebrate))
+  // With a handwritten note, the text and arrow come first and the landing marks after them.
+  const marksAt = env.note ? noteFinish(settle, [...env.note.text].length) : settle
+  if (p.celebrate !== undefined) drawLandingMarks(ctx, env, t, marksAt, String(p.celebrate))
   const mode = opts.captionMode ?? 'fade'
   if (env.caption) drawCaption(ctx, env.caption, env.theme.ink, captionAlpha(mode, t, settle))
   if (env.note) drawNote(ctx, env.note, noteState(mode, t, settle, [...env.note.text].length), env.S)

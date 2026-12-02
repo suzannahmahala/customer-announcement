@@ -3,7 +3,7 @@ import { FORMATS } from '../types'
 import { layoutText, type CaptionPosition, type CaptionSize, type Measures } from './caption'
 import { canvasUiLayout } from './canvasUi'
 import { placeLogo, type Rect } from './kit'
-import { noteBounds, noteColor, noteState } from './note'
+import { noteBounds, noteColor, noteFinish, noteState } from './note'
 import { PALETTE, THEMES } from '../theme'
 import type { Vec } from '../motion'
 
@@ -88,6 +88,47 @@ describe('handwritten note layout', () => {
         }
       }
     expect(failures).toEqual([])
+  })
+})
+
+describe('handwritten note keeps the logo centred', () => {
+  it('leaves the logo in the middle of the frame, in every format, above or below, with or without the toolbar', () => {
+    const failures: string[] = []
+    for (const f of FORMATS) {
+      const { width: W, height: H } = f
+      for (const aspect of [4, 1, 0.5]) {
+        for (const position of ['above', 'below'] as CaptionPosition[]) {
+          for (const reserve of [0, canvasUiLayout(W, H).reserve]) {
+            for (const size of ['small', 'medium', 'large'] as CaptionSize[]) {
+              const art = placeLogo(W, H, { width: aspect, height: 1 }, 1)
+              const out = layoutText(W, H, art, { text: 'Welcome Replit!', size, position, style: 'handwritten', color: '#000' }, measures, reserve)
+              const cy = out.rect.y + out.rect.h / 2
+              const cx = out.rect.x + out.rect.w / 2
+              if (Math.abs(cy - H / 2) > 0.5 || Math.abs(cx - W / 2) > 0.5) failures.push(`${f.ratio} ${aspect} ${position} ${Math.round(reserve)} ${size}`)
+            }
+          }
+        }
+      }
+    }
+    expect(failures).toEqual([])
+  })
+
+  it('keeps the logo its usual size when there is room, shortening the arrow before shrinking it', () => {
+    // 16:9 without the toolbar: plenty of room under a wide logo.
+    const art = placeLogo(1920, 1080, { width: 3, height: 1 }, 1)
+    const out = layoutText(1920, 1080, art, { text: 'Welcome Replit!', size: 'medium', position: 'below', style: 'handwritten', color: '#000' }, measures)
+    expect(out.rect.h).toBeCloseTo(art.h, 5)
+  })
+})
+
+describe('noteFinish', () => {
+  it('is when the arrow has finished drawing: after the text, then the arrow', () => {
+    // 8 characters: 0.71 s of writing, then 0.35 s of arrow.
+    expect(noteFinish(4, 8)).toBeCloseTo(4 + 0.71 + 0.35, 5)
+  })
+
+  it('leaves time for the landing marks before the loop ends, for the latest landing and the longest text', () => {
+    expect(noteFinish(7.2, 60)).toBeLessThanOrEqual(8 - 0.4)
   })
 })
 

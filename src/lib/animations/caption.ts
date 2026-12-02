@@ -41,8 +41,9 @@ export function captionTooSmall(W: number, H: number, text: string, size: Captio
   return fitted > 0 && fitted < Math.min(W, H) * CAPTION_SIZES.small - 0.5
 }
 
-/** Gap between a handwritten note and the logo, with room for the arrow. */
+/** Gap between a handwritten note and the logo, with room for the arrow: 0.15 S where there is room, never under 0.08 S. */
 const NOTE_GAP = 0.15
+const NOTE_MIN_GAP = 0.08
 
 export interface TextSpec {
   text: string
@@ -60,8 +61,10 @@ export interface Measures {
 }
 
 /**
- * Places the logo with its optional text, plain or a handwritten note, above or below it,
- * centred as one group.
+ * Places the logo with its optional text above or below it.
+ * Plain text and the logo are centred as one group. A handwritten note leaves the logo in the
+ * middle of the frame and hangs below (or above) it, as far off as there is room for; only if
+ * even the shortest arrow doesn't fit does the logo shrink, still centred.
  * Text shrinks to fit the frame width rather than overflow, as in the original prototype.
  * Only the logo shrinks to make room: the group must fit 80% of the frame height, and the
  * space left between two `reserve` strips at the top and bottom (for the tldraw toolbar).
@@ -82,8 +85,23 @@ export function layoutText(
   const plainGap = plain ? Math.max(plain * 1.2, S * 0.04) : 0
   const hand = line && spec.style === 'handwritten' ? measureNote(W, H, line, spec.size, measures.hand) : null
 
-  // Height of the text and its gap, then the logo's share of what's left.
-  const textBlock = plain ? plainGap + plain : hand ? S * NOTE_GAP + hand.height : 0
+  if (hand) {
+    // How far from the frame's middle the note may reach: to 10% from the edge, and clear of
+    // the toolbar strip. The same both ways, so above and below match.
+    const reach = Math.min(H * 0.9, H - reserve) - H / 2
+    const room = reach - art.h / 2 - hand.height
+    const gap = Math.max(S * NOTE_MIN_GAP, Math.min(S * NOTE_GAP, room))
+    const k = Math.max(0.1, Math.min(1, (2 * (reach - gap - hand.height)) / art.h))
+    const w = art.w * k
+    const h = art.h * k
+    const rect = { x: (W - w) / 2, y: (H - h) / 2, w, h }
+    const y = above ? rect.y - gap - hand.height / 2 : rect.y + h + gap + hand.height / 2
+    const note = placeNote({ W, S, logo: rect, position: spec.position, text: line, size: hand.size, width: hand.width, y, color: spec.color })
+    return { rect, caption: null, note }
+  }
+
+  // Plain text: the height of the text and its gap, then the logo's share of what's left.
+  const textBlock = plain ? plainGap + plain : 0
   const room = Math.min(H * 0.8, H - 2 * reserve) - textBlock
   const k = Math.max(0.1, Math.min(1, room / art.h))
   const w = art.w * k
@@ -91,23 +109,14 @@ export function layoutText(
   let y = (H - (h + textBlock)) / 2
 
   let caption: Caption | null = null
-  let noteTop = 0
   if (above && plain) {
     caption = { text: line, size: plain, x: W / 2, y }
     y += plain + plainGap
-  } else if (above && hand) {
-    noteTop = y
-    y += hand.height + S * NOTE_GAP
   }
   const rect = { x: art.x + (art.w - w) / 2, y, w, h }
   y += h
   if (!above && plain) caption = { text: line, size: plain, x: W / 2, y: y + plainGap }
-  else if (!above && hand) noteTop = y + S * NOTE_GAP
-
-  const note = hand
-    ? placeNote({ W, S, logo: rect, position: spec.position, text: line, size: hand.size, width: hand.width, y: noteTop + hand.height / 2, color: spec.color })
-    : null
-  return { rect, caption, note }
+  return { rect, caption, note: null }
 }
 
 /** A measurer for text in a given font, using a canvas. For use in the browser. */
