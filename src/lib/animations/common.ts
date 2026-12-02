@@ -2,7 +2,8 @@ import { drawCursor } from '../cursor'
 import { clamp, easeInOutCubic, easeOutExpo, lerpVec, progress, seededRandom, spline, type Vec } from '../motion'
 import { densify, drawStroke, partialPoints, wobble } from '../strokes'
 import { PALETTE, TLDRAW_CURSOR_COLOR } from '../theme'
-import type { Beats, Env, ParamDef, Rect } from './kit'
+import { canvasUiLayout } from './canvasUi'
+import { OUT_START, TEXT_FADE_OUT, type Beats, type Env, type ParamDef, type Rect } from './kit'
 
 /** A zigzag scribble over a rectangle, like tldraw’s eraser trail. */
 export function scribble(r: Rect, zigs: number, seed: number): Vec[] {
@@ -97,16 +98,24 @@ export function eraseOut(ctx: CanvasRenderingContext2D, env: Env, t: number, b: 
 }
 
 // ── Landing marks ──
-// A quick burst of hand-drawn lines either side of the logo as it lands: a small, celebratory
-// moment shared by every animation. Lines grow out, then fly off and are gone 0.6 s later.
+// A quick burst of hand-drawn lines as the logo lands: a small, celebratory moment shared by
+// every animation. Lines grow out, then fly off and are gone 0.6 s later.
+// Normally three lines fan out either side of the logo. With a handwritten note, one larger
+// set fans out from the logo's corner opposite the note and stays, so the finished frame is
+// balanced as in the user's sketch; it fades out with the note as the logo leaves.
 
 /** How far the marks start from the logo, as a share of the frame's short side. */
 const MARK_CLEARANCE = 0.08
 /** How long each mark is at full stretch, as a share of the frame's short side. */
 const MARK_LENGTH = 0.07
+/** The single set opposite a note: closer to the logo's corner, and longer. */
+const CORNER_CLEARANCE = 0.05
+const CORNER_LENGTH = 0.1
 const MARK_GROW = 0.18
 const MARK_TOTAL = 0.6
 const MARK_COLOURS = [PALETTE.blue, PALETTE.orange, PALETTE.violet, PALETTE.green, PALETTE.red, PALETTE.yellow]
+/** The single set opposite a note is one colour, as in the user's sketch. */
+const CORNER_COLOUR = PALETTE.yellow
 
 export const CELEBRATE_PARAM: ParamDef = {
   kind: 'select',
@@ -131,49 +140,107 @@ export function landingMarkState(t: number, at: number): { head: number; tail: n
   return { head, tail }
 }
 
-export function drawLandingMarks(ctx: CanvasRenderingContext2D, env: Env, t: number, at: number, mode: string) {
-  const state = landingMarkState(t, at)
-  if (!state || mode === 'off') return
+/**
+ * The single set of marks beside a handwritten note: drawn out as the logo lands, then kept,
+ * and faded out with the text as the logo starts to leave, so it is all there at the loop
+ * point. Null while the logo is away.
+ */
+export function cornerMarkState(t: number, at: number): { head: number; tail: number; alpha: number } | null {
+  if (t >= at) return { head: easeOutExpo(clamp((t - at) / MARK_GROW)), tail: 0, alpha: 1 }
+  if (t < OUT_START) return { head: 1, tail: 0, alpha: 1 }
+  if (t < OUT_START + TEXT_FADE_OUT) return { head: 1, tail: 0, alpha: 1 - easeInOutCubic((t - OUT_START) / TEXT_FADE_OUT) }
+  return null
+}
+
+/** One landing mark at full stretch: a line from `start`, `len` long in direction `dir`, bowed sideways by `bend` × its length. */
+export interface LandingMark {
+  start: Vec
+  dir: Vec
+  len: number
+  bend: number
+  color: string
+}
+
+/** Where the landing marks go for this layout, at full stretch. */
+export function landingMarks(env: Pick<Env, 'W' | 'H' | 'S' | 'rect' | 'seed' | 'note' | 'ui'>): LandingMark[] {
   const r = env.rect
   const S = env.S
-  const cx = r.x + r.w / 2
-  const cy = r.y + r.h / 2
+  const rand = seededRandom(env.seed + 77)
+  const out: LandingMark[] = []
+
+  if (env.note) {
+    // The corner opposite the note, fanning outwards from it: from nearly level to nearly
+    // upright. Smaller and closer when the frame edge or the toolbar is near. If the toolbar
+    // leaves too little room under the logo, the other corner on the same side is used.
+    const right = env.note.x > r.x + r.w / 2
+    const sx = right ? -1 : 1
+    const cornerX = right ? r.x : r.x + r.w
+    const bottom = env.ui ? env.H - canvasUiLayout(env.W, env.H).reserve : env.H
+    const reach = S * (CORNER_CLEARANCE + CORNER_LENGTH * 1.15)
+    const fitFor = (lower: boolean) => {
+      const roomX = right ? cornerX : env.W - cornerX
+      const roomY = lower ? bottom - (r.y + r.h) : r.y
+      return clamp((Math.min(roomX, roomY) - S * 0.02) / reach, 0.35, 1)
+    }
+    let lower = env.note.y < r.y + r.h / 2
+    if (fitFor(lower) < 0.6 && fitFor(!lower) > fitFor(lower)) lower = !lower
+    const fit = fitFor(lower)
+    const corner = { x: cornerX, y: lower ? r.y + r.h : r.y }
+    const base = Math.atan2(lower ? 1 : -1, sx)
+    for (const a of [-0.7, 0, 0.7]) {
+      const angle = base + a + (rand() - 0.5) * 0.12
+      const dir = { x: Math.cos(angle), y: Math.sin(angle) }
+      const start = { x: corner.x + dir.x * S * CORNER_CLEARANCE * fit, y: corner.y + dir.y * S * CORNER_CLEARANCE * fit }
+      out.push({ start, dir, len: S * CORNER_LENGTH * fit * (0.85 + 0.3 * rand()), bend: 0.06, color: CORNER_COLOUR })
+    }
+    return out
+  }
+
   // Three lines each side, fanning out from the logo's centre. Each starts where its direction
   // leaves a box drawn round the logo with a clear margin, so the marks keep the same distance
   // from the logo all round, corners included, and stay clear of a highlight behind it.
   // A logo that nearly fills the width (a wide wordmark in 9:16) gets smaller, closer marks, so
   // they don't run off the sides of the frame.
+  const cx = r.x + r.w / 2
+  const cy = r.y + r.h / 2
   const room = Math.min(r.x, env.W - r.x - r.w) - S * 0.02
   const fit = clamp(room / (S * (MARK_CLEARANCE + MARK_LENGTH)), 0.35, 1)
   const hw = r.w / 2 + S * MARK_CLEARANCE * fit
   const hh = r.h / 2 + S * MARK_CLEARANCE * fit
-  const len = S * MARK_LENGTH * fit
-  const width = S * 0.0075
-  const spread = [-0.55, 0, 0.55]
-  const rand = seededRandom(env.seed + 77)
   let i = 0
   for (const base of [Math.PI, 0]) {
-    for (const a of spread) {
+    for (const a of [-0.55, 0, 0.55]) {
       const angle = base + a + (rand() - 0.5) * 0.1
       const dir = { x: Math.cos(angle), y: Math.sin(angle) }
       const reach = Math.min(hw / Math.max(Math.abs(dir.x), 1e-6), hh / Math.max(Math.abs(dir.y), 1e-6))
-      const o = { x: cx + dir.x * reach, y: cy + dir.y * reach }
-      const from = state.tail * len
-      const to = state.head * len
-      // Gone once it is shorter than it is wide: the slow end of the ease would otherwise leave
-      // a dot on screen.
-      if (to - from > width) {
-        const pts = densify(
-          [
-            { x: o.x + dir.x * from, y: o.y + dir.y * from },
-            { x: o.x + dir.x * to, y: o.y + dir.y * to },
-          ],
-          S * 0.004,
-        )
-        const color = mode === 'logo' ? env.brand : MARK_COLOURS[i % MARK_COLOURS.length]
-        drawStroke(ctx, pts, { size: width, color, thinning: 0.3 })
-      }
-      i++
+      out.push({ start: { x: cx + dir.x * reach, y: cy + dir.y * reach }, dir, len: S * MARK_LENGTH * fit, bend: 0, color: MARK_COLOURS[i++ % MARK_COLOURS.length] })
     }
   }
+  return out
+}
+
+export function drawLandingMarks(ctx: CanvasRenderingContext2D, env: Env, t: number, at: number, mode: string) {
+  const state: { head: number; tail: number; alpha?: number } | null = env.note ? cornerMarkState(t, at) : landingMarkState(t, at)
+  if (!state || mode === 'off') return
+  const width = env.S * 0.0075
+  ctx.save()
+  ctx.globalAlpha *= state.alpha ?? 1
+  for (const m of landingMarks(env)) {
+    const from = state.tail * m.len
+    const to = state.head * m.len
+    // Gone once it is shorter than it is wide: the slow end of the ease would otherwise leave
+    // a dot on screen.
+    if (to - from <= width) continue
+    const perp = { x: -m.dir.y, y: m.dir.x }
+    const pts: Vec[] = []
+    const steps = Math.max(2, Math.ceil((to - from) / (env.S * 0.004)))
+    for (let k = 0; k <= steps; k++) {
+      const d = from + ((to - from) * k) / steps
+      const u = d / m.len
+      const off = m.bend * m.len * 4 * u * (1 - u)
+      pts.push({ x: m.start.x + m.dir.x * d + perp.x * off, y: m.start.y + m.dir.y * d + perp.y * off })
+    }
+    drawStroke(ctx, pts, { size: width, color: mode === 'logo' ? env.brand : m.color, thinning: 0.3 })
+  }
+  ctx.restore()
 }

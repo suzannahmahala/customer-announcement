@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { THEMES } from '../theme'
-import { landingMarkState } from './common'
+import { cornerMarkState, landingMarks, landingMarkState } from './common'
+import { layoutText, type CaptionPosition } from './caption'
+import { canvasUiLayout } from './canvasUi'
+import { noteBounds } from './note'
+import { FORMATS } from '../types'
+import { placeLogo, type Rect } from './kit'
 import { dragged } from './dragged'
 import { highlighter } from './highlighter'
 import { defaults, type Env } from './kit'
@@ -88,5 +93,94 @@ describe('landingMarkState', () => {
 
   it('has finished well before the loop point for the latest possible landing', () => {
     expect(landingMarkState(7.95, 7.2)).toBeNull()
+  })
+})
+
+describe('landingMarks', () => {
+  const measure = (text: string, fontSize: number) => [...text].length * fontSize * 0.5
+  /** An environment with the logo placed, and a handwritten note if `position` is given. */
+  function placed(W: number, H: number, aspect: number, position: CaptionPosition | null, ui = false): Env {
+    const reserve = ui ? canvasUiLayout(W, H).reserve : 0
+    const art = placeLogo(W, H, { width: aspect, height: 1 }, 1)
+    const out = layoutText(W, H, art, { text: position ? 'Welcome Replit!' : '', size: 'medium', position: position ?? 'below', style: 'handwritten', color: '#000' }, { plain: measure, hand: measure }, reserve)
+    return { ...env(ui), W, H, S: Math.min(W, H), rect: out.rect, note: out.note }
+  }
+  const end = (m: { start: { x: number; y: number }; dir: { x: number; y: number }; len: number }) => ({ x: m.start.x + m.dir.x * m.len, y: m.start.y + m.dir.y * m.len })
+  const inside = (r: Rect, p: { x: number; y: number }) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h
+
+  it('puts three marks either side of the logo when there is no handwritten note', () => {
+    const marks = landingMarks(placed(1920, 1080, 3, null))
+    expect(marks).toHaveLength(6)
+    expect(marks.filter((m) => m.dir.x < 0)).toHaveLength(3)
+    expect(marks.filter((m) => m.dir.x > 0)).toHaveLength(3)
+  })
+
+  it('puts one set of three marks at the corner opposite a handwritten note below and to the right', () => {
+    const e = placed(1920, 1080, 3, 'below')
+    const marks = landingMarks(e)
+    expect(marks).toHaveLength(3)
+    for (const m of marks) {
+      expect(m.dir.x).toBeLessThan(0.1)
+      expect(m.dir.y).toBeLessThan(0.1)
+      expect(m.start.x).toBeLessThan(e.rect.x + e.rect.w * 0.25)
+      expect(m.start.y).toBeLessThan(e.rect.y + e.rect.h * 0.25)
+    }
+  })
+
+  it('moves them to the bottom-left corner when the note is above and to the right', () => {
+    const e = placed(1920, 1080, 3, 'above')
+    for (const m of landingMarks(e)) {
+      expect(m.dir.x).toBeLessThan(0.1)
+      expect(m.dir.y).toBeGreaterThan(-0.1)
+      expect(m.start.y).toBeGreaterThan(e.rect.y + e.rect.h * 0.75)
+    }
+  })
+
+  it('keeps every mark in the frame, off the logo and the note, and clear of the toolbar', () => {
+    const failures: string[] = []
+    for (const f of FORMATS) {
+      for (const aspect of [6, 3, 1, 0.5]) {
+        for (const position of ['above', 'below', null] as (CaptionPosition | null)[]) {
+          for (const ui of [false, true]) {
+            const e = placed(f.width, f.height, aspect, position, ui)
+            const bottom = ui ? f.height - canvasUiLayout(f.width, f.height).reserve : f.height
+            const label = `${f.ratio} aspect ${aspect} ${position ?? 'no note'} ${ui ? 'toolbar' : ''}`
+            for (const m of landingMarks(e)) {
+              for (const p of [m.start, end(m)]) {
+                if (p.x < 0 || p.x > f.width || p.y < 0 || p.y > bottom) failures.push(`${label}: mark outside`)
+                if (inside(e.rect, p)) failures.push(`${label}: mark on the logo`)
+                if (e.note && inside(noteBounds(e.note), p)) failures.push(`${label}: mark on the note`)
+              }
+            }
+          }
+        }
+      }
+    }
+    expect([...new Set(failures)]).toEqual([])
+  })
+})
+
+describe('cornerMarkState', () => {
+  it('shows the marks in full at the loop point', () => {
+    expect(cornerMarkState(0, 4)).toEqual({ head: 1, tail: 0, alpha: 1 })
+  })
+
+  it('fades them out with the text as the logo leaves, and hides them while it is away', () => {
+    const a = cornerMarkState(1.15, 4)!.alpha
+    expect(a).toBeGreaterThan(0)
+    expect(a).toBeLessThan(1)
+    expect(cornerMarkState(2, 4)).toBeNull()
+  })
+
+  it('draws them out as the logo lands, then keeps them', () => {
+    const growing = cornerMarkState(4.03, 4)!
+    expect(growing.head).toBeGreaterThan(0)
+    expect(growing.head).toBeLessThan(1)
+    expect(growing.tail).toBe(0)
+    expect(cornerMarkState(6, 4)).toEqual({ head: 1, tail: 0, alpha: 1 })
+  })
+
+  it('has finished drawing before the loop ends for the latest possible landing', () => {
+    expect(cornerMarkState(7.99, 7.2)).toEqual({ head: 1, tail: 0, alpha: 1 })
   })
 })

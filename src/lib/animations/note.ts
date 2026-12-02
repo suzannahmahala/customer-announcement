@@ -6,15 +6,15 @@ import { densify, drawStroke } from '../strokes'
 import type { CaptionMode, CaptionPosition, CaptionSize, NoteColor } from './caption'
 import { LOOP, OUT_START, TEXT_FADE_OUT, type Note, type Rect } from './kit'
 
-// A handwritten note on the canvas: a line in tldraw's handwriting font, tilted a little, with
-// a hand-drawn arrow to the logo. Above, it sits up and to the right of the logo; below, down
+// A handwritten note on the canvas: a line in tldraw's handwriting font with a hand-drawn
+// arrow to the logo, as in the user's sketch (2 Dec 2026). Above, it sits up and to the right of the logo; below, down
 // and to the right. Where there is no room to the right (tall formats), it sits over or under
 // the logo and the arrow runs from its edge.
 
-/** Font size as a share of the frame's short side. Larger than the plain caption: handwriting reads smaller. */
-export const NOTE_SIZES: Record<CaptionSize, number> = { small: 0.06, medium: 0.08, large: 0.1 }
-/** Tilt in radians (about 3°), rising to the right. */
-export const NOTE_ANGLE = -0.05
+/** Font size as a share of the frame's short side. A little larger than the plain caption: handwriting reads smaller. */
+export const NOTE_SIZES: Record<CaptionSize, number> = { small: 0.048, medium: 0.06, large: 0.075 }
+/** Tilt in radians. Level, as in the user's sketch; kept so a tilt can be tried again. */
+export const NOTE_ANGLE = 0
 /** Half the height of the text's box, as a share of the font size, with room for ascenders and descenders. */
 const HALF_HEIGHT = 0.62
 
@@ -90,9 +90,9 @@ export function placeNote(opts: {
   const above = opts.position === 'above'
   const margin = 0.06 * S
 
-  // Across: start over the right-hand part of the logo, then move left as far as needed to
-  // stay inside the frame.
-  let left = Math.max(logo.x + logo.w / 2 + 0.06 * S, logo.x + 0.65 * logo.w)
+  // Across: start near the logo's right-hand end, then move left as far as needed to stay
+  // inside the frame.
+  let left = Math.max(logo.x + logo.w / 2 + 0.06 * S, logo.x + 0.85 * logo.w)
   left = Math.max(margin, Math.min(left, W - margin - width))
   const x = left + width / 2
   const angle = NOTE_ANGLE
@@ -135,7 +135,7 @@ export function placeNote(opts: {
     const c = Math.cos(turn)
     const s = Math.sin(turn)
     const d = { x: back.x * c - back.y * s, y: back.x * s + back.y * c }
-    return [end, { x: end.x + d.x * 0.045 * S, y: end.y + d.y * 0.045 * S }]
+    return [end, { x: end.x + d.x * 0.05 * S, y: end.y + d.y * 0.05 * S }]
   }
   return { text, size, x, y, width, angle, color, arrow, heads: [head(0.5), head(-0.5)] }
 }
