@@ -3,12 +3,15 @@ import { FORMATS } from '../types'
 import { layoutText, type CaptionPosition, type CaptionSize, type Measures } from './caption'
 import { canvasUiLayout } from './canvasUi'
 import { placeLogo, type Rect } from './kit'
-import { noteBounds, noteState } from './note'
+import { noteBounds, noteColor, noteState } from './note'
+import { PALETTE, THEMES } from '../theme'
 import type { Vec } from '../motion'
 
 /** Stand-in for canvas text measuring: every character is half the font size wide. */
 const measure = (text: string, fontSize: number) => [...text].length * fontSize * 0.5
-const measures: Measures = { plain: measure, hand: measure, credit: measure }
+/** "× tldraw" in Shantell Sans Bold is about 4.95 em wide: 0.62 em a character. */
+const measureCredit = (text: string, fontSize: number) => [...text].length * fontSize * 0.62
+const measures: Measures = { plain: measure, hand: measure, credit: measureCredit }
 
 function overlaps(a: Rect, b: Rect) {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
@@ -76,7 +79,7 @@ describe('handwritten note layout', () => {
                   if (b.y < reserve - 0.5 || b.y + b.h > H - reserve + 0.5) failures.push(`${label}: note off the top or bottom`)
                   if (overlaps(b, out.rect)) failures.push(`${label}: note over the logo`)
                   if (out.credit) {
-                    const cw = measure(out.credit.text, out.credit.size)
+                    const cw = measureCredit(out.credit.text, out.credit.size)
                     const cb = { x: out.credit.x - cw / 2, y: out.credit.y, w: cw, h: out.credit.size }
                     if (overlaps(b, cb)) failures.push(`${label}: note over the credit`)
                     for (const p of [...note.arrow, ...note.heads[0], ...note.heads[1]]) {
@@ -139,5 +142,29 @@ describe('noteState', () => {
 
   it('keeps "always" notes fully drawn', () => {
     for (const t of [0, 2, 4.2, 7.9]) expect(noteState('always', t, 4, 8)).toEqual({ alpha: 1, write: 1, arrow: 1 })
+  })
+})
+
+describe('noteColor', () => {
+  it('uses tldraw blue, or its lighter blue on a dark canvas', () => {
+    expect(noteColor('blue', THEMES.light, [])).toBe(PALETTE.blue)
+    expect(noteColor('blue', THEMES.dark, [])).toBe(PALETTE['light-blue'])
+  })
+
+  it('uses the canvas ink for "ink"', () => {
+    expect(noteColor('ink', THEMES.light, ['#ff3c00'])).toBe(THEMES.light.ink)
+    expect(noteColor('ink', THEMES.dark, ['#ff3c00'])).toBe(THEMES.dark.ink)
+  })
+
+  it('uses the first logo colour that is readable on the canvas', () => {
+    expect(noteColor('logo', THEMES.light, ['#ff3c00'])).toBe('#ff3c00')
+    // A yellow icon with a black wordmark: the yellow is too faint on a light canvas.
+    expect(noteColor('logo', THEMES.light, ['#f1ac4b', '#1d1d1d'])).toBe('#1d1d1d')
+  })
+
+  it('falls back to the blue when no logo colour is readable on the canvas', () => {
+    expect(noteColor('logo', THEMES.light, ['#f1ac4b'])).toBe(PALETTE.blue)
+    expect(noteColor('logo', THEMES.dark, ['#1d2b50'])).toBe(PALETTE['light-blue'])
+    expect(noteColor('logo', THEMES.light, [])).toBe(PALETTE.blue)
   })
 })

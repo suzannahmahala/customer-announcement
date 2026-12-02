@@ -1,7 +1,9 @@
 import { DRAW_FONT } from '../assets'
+import { contrastRatio, hexToRgb } from '../color'
+import { PALETTE, type Theme } from '../theme'
 import { clamp, easeInOutCubic, easeInOutSine, easeOutCubic, type Vec } from '../motion'
 import { densify, drawStroke } from '../strokes'
-import type { CaptionMode, CaptionPosition, CaptionSize } from './caption'
+import type { CaptionMode, CaptionPosition, CaptionSize, NoteColor } from './caption'
 import { LOOP, OUT_START, TEXT_FADE_OUT, type Note, type Rect } from './kit'
 
 // A handwritten note on the canvas: a line in tldraw's handwriting font, tilted a little, with
@@ -15,6 +17,21 @@ export const NOTE_SIZES: Record<CaptionSize, number> = { small: 0.06, medium: 0.
 export const NOTE_ANGLE = -0.05
 /** Half the height of the text's box, as a share of the font size, with room for ascenders and descenders. */
 const HALF_HEIGHT = 0.62
+
+/**
+ * The note's colour. "blue" is tldraw's blue, or its lighter blue on a dark canvas, where the
+ * darker one is hard to read. "logo" is the first of the logo's colours that reads on the
+ * canvas (3:1 contrast or more), or the blue if none does. "ink" is the canvas ink.
+ */
+export function noteColor(choice: NoteColor, theme: Theme, brandColors: string[]): string {
+  const blue = theme.name === 'dark' ? PALETTE['light-blue'] : PALETTE.blue
+  if (choice === 'ink') return theme.ink
+  if (choice === 'logo') {
+    const background = hexToRgb(theme.background)
+    return brandColors.find((c) => contrastRatio(hexToRgb(c), background) >= 3) ?? blue
+  }
+  return blue
+}
 
 export function noteFont(size: number) {
   return `400 ${size}px ${DRAW_FONT}`
@@ -101,7 +118,13 @@ export function placeNote(opts: {
   let start: Vec
   let end: Vec
   let ctrl: Vec
-  if (left - 0.14 * S >= lo) {
+  if (avoid && avoid.x + avoid.w + 0.04 * S > logo.x + logo.w) {
+    // Below a logo narrower than "× tldraw" there is no room under the logo to its right: the
+    // arrow rises past "× tldraw" and lands on the logo's right side, arriving from the right.
+    end = { x: logo.x + logo.w + 0.025 * S, y: logo.y + 0.75 * logo.h }
+    start = { x: Math.max(left + 0.25 * width, end.x + 0.1 * S), y: box.y - 0.02 * S }
+    ctrl = { x: start.x, y: end.y }
+  } else if (left - 0.14 * S >= lo) {
     // From the start of the line: out sideways, then sweeping round to the logo, arriving a
     // little from the right, as a hand draws it.
     start = { x: left - 0.025 * S, y: y - (width / 2) * Math.sin(angle) }
@@ -180,19 +203,19 @@ export function drawNote(ctx: CanvasRenderingContext2D, note: Note, state: { alp
   const x0 = -note.width / 2
   const edge = note.size * 0.6
   const reveal = x0 + state.write * (note.width + edge)
-  if (state.write >= 1) {
-    ctx.fillStyle = note.color
-  } else if (/^#[0-9a-f]{6}$/i.test(note.color)) {
-    // Solid up to just behind the reveal point, fading to nothing at it.
-    const g = ctx.createLinearGradient(reveal - edge, 0, reveal, 0)
-    g.addColorStop(0, note.color)
-    g.addColorStop(1, `${note.color}00`)
-    ctx.fillStyle = g
-  } else {
+  ctx.fillStyle = note.color
+  if (state.write < 1) {
+    // Nothing past the reveal point: a clip, because colour emoji ignore the fill colour.
     ctx.beginPath()
     ctx.rect(x0 - note.size, -note.size * 2, reveal - x0 + note.size, note.size * 4)
     ctx.clip()
-    ctx.fillStyle = note.color
+    if (/^#[0-9a-f]{6}$/i.test(note.color)) {
+      // Solid up to just behind the reveal point, fading to nothing at it.
+      const g = ctx.createLinearGradient(reveal - edge, 0, reveal, 0)
+      g.addColorStop(0, note.color)
+      g.addColorStop(1, `${note.color}00`)
+      ctx.fillStyle = g
+    }
   }
   ctx.fillText(note.text, x0, 0)
   ctx.restore()

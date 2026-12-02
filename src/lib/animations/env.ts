@@ -1,12 +1,12 @@
 import { getAssets } from '../assets'
 import type { PreparedLogo } from '../logo'
 import { hashString } from '../motion'
-import { PALETTE, resolveTheme } from '../theme'
+import { resolveTheme } from '../theme'
 import { NAME_MAX_LENGTH, type Settings } from '../types'
 import { canvasUiLayout } from './canvasUi'
 import { creditFont, layoutText, measureCaption, measureWith } from './caption'
 import { placeLogo, type Env } from './kit'
-import { noteFont } from './note'
+import { noteColor, noteFont } from './note'
 
 const cache = new Map<string, Env>()
 const logoIds = new WeakMap<PreparedLogo, number>()
@@ -38,14 +38,11 @@ export function buildEnv(W: number, H: number, settings: Settings, logo: Prepare
   const seed = hashString(`${logo.width}x${logo.height}:${logo.brandColors.join()}`)
   const reserve = s.canvasUi ? canvasUiLayout(W, H).reserve : 0
   const brand = logo.brandColors[0] ?? theme.ink
-  // tldraw's blue, or its lighter blue on a dark canvas, where the darker one is hard to read.
-  const blue = theme.name === 'dark' ? PALETTE['light-blue'] : PALETTE.blue
-  const noteColor = s.captionColor === 'logo' ? brand : s.captionColor === 'ink' ? theme.ink : blue
   const placed = layoutText(
     W,
     H,
     placeLogo(W, H, logo, s.logoSize),
-    { text: s.captionText, size: s.captionSize, position: s.captionPosition, style: s.captionStyle, color: noteColor, credit: s.tldrawCredit },
+    { text: s.captionText, size: s.captionSize, position: s.captionPosition, style: s.captionStyle, color: noteColor(s.captionColor, theme, logo.brandColors), credit: s.tldrawCredit },
     { plain: measureCaption, hand: measureWith(noteFont), credit: measureWith(creditFont) },
     reserve,
   )
