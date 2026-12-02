@@ -68,7 +68,7 @@ function RadioRow<T>({
 
 /** Two or three worded choices on a grey track; `stretch` fills the row. */
 export function Segmented<T extends string>(props: {
-  value: T
+  value: T | null
   options: { value: T; label: ReactNode; className?: string }[]
   onChange: (v: T) => void
   label: string
