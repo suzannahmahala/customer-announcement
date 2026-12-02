@@ -23,7 +23,7 @@ Everything is saved in your browser, so what you make stays on your machine. MP4
 
 tldraw's past customer posts already share one idea: the logo is drawn onto a tldraw canvas. I kept that idea (it should look like it happened inside tldraw) and made it loop properly. The finished logo is held across the loop point, so the first frame, which X shows before the video plays, is always the customer's logo, and you can't see where the loop joins.
 
-**Four motions, on purpose.** I explored about eight directions in the loop lab (section 7 of the board) and cut them to four. tldraw's customers are varied (section 8: AI tools, learning, engineering, finance and more), and so are their logos: wordmarks and icons, wide and tall, dark and white. One motion can't suit them all, so marketing can choose the one that suits the logo and the customer's industry, and consecutive posts don't all look the same. Four is also few enough to keep the set recognisable.
+**Four motions, on purpose.** I explored about eight directions in the loop lab (section 6 of the board) and cut them to four. tldraw's customers are varied (section 7: AI tools, learning, engineering, finance and more), and so are their logos: wordmarks and icons, wide and tall, dark and white. One motion can't suit them all, so marketing can choose the one that suits the logo and the customer's industry, and consecutive posts don't all look the same. Four is also few enough to keep the set recognisable.
 
 - **Dragged in:** a cursor with the customer's name deletes the logo and drags it back in, like a collaborator on the canvas.
 - **Highlight:** the eraser takes the logo away and highlighter strokes reveal it again.
@@ -49,7 +49,7 @@ It's checked by 110 unit tests (`npm test`) and by a render check of 7,020 combi
 
 ## What I'd explore next
 
-Section 9 of the board: **sound** (quiet interface sounds on the animation's beats, off by default, since X and LinkedIn play videos muted) and **posting straight to socials** from the app, through whatever the marketing team already uses.
+Section 8 of the board: **sound** (quiet interface sounds on the animation's beats, off by default, since X and LinkedIn play videos muted) and **posting straight to socials** from the app, through whatever the marketing team already uses.
 
 ## How it works
 
@@ -84,7 +84,7 @@ When the logo lands, a quick burst of hand-drawn marks in tldraw's colours celeb
 
 Pixel resolve (`pixels.ts`) and Shapes (`shapes.ts`) are set aside for now: their code is kept but they aren't offered.
 
-**The tldraw toolbar.** On by default: tldraw's bottom toolbar and the undo/redo bar above it, drawn over the canvas as in tldraw's own customer posts on X (`canvasUi.ts`). The logo and caption keep clear of it. It follows the canvas theme.
+**The tldraw toolbar.** On by default: tldraw's bottom toolbar and the undo/redo bar above it, drawn over the canvas as in tldraw's own customer posts on X (`canvasUi.ts`). The logo and caption keep clear of it, and move up by a third of its height, so the space above them and the space down to the toolbar look even. It follows the canvas theme.
 
 **At rest.** After the logo lands, in every animation, it swells slowly by up to 4% and settles back to its own size a quarter of a second before the loop point, eased in and out like a breath (`logoSwell` in `frame.ts`). The landing marks on its corners move with it; the text and toolbar stay put. When there's less than 2 s between the landing and the loop point it swells proportionally less (Zoom, landing at 6.45 s, swells about 2%).
 

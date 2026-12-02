@@ -88,7 +88,10 @@ describe('handwritten note layout', () => {
       const note = out.note!
       const b = noteBounds(note)
       if (b.x < 0.02 * S || b.x + b.w > W - 0.02 * S) failures.push(`${label}: note off the side`)
-      if (b.y < reserve - 0.5 || b.y + b.h > H - reserve + 0.5) failures.push(`${label}: note off the top or bottom`)
+      if (b.y < 0.03 * S - 0.5 || b.y + b.h > H - reserve + 0.5) failures.push(`${label}: note off the top, or over the toolbar`)
+      // The celebration lines stay inside the frame too.
+      const marks = landingMarks({ W, H, S, rect: out.rect, seed: 0, note: out.note, ui: reserve > 0 })
+      if (marks.some((m) => Math.min(m.start.y, m.start.y + m.dir.y * m.len) < 0.02 * S)) failures.push(`${label}: celebration lines off the top`)
       if (overlaps(b, out.rect)) failures.push(`${label}: note over the logo`)
       if ([...note.arrow, ...note.heads[0], ...note.heads[1]].some((p) => p.x < 0 || p.x > W || p.y < 0 || p.y > H)) failures.push(`${label}: arrow off the frame`)
       if (note.arrow.slice(2).some((p) => contains(b, p))) failures.push(`${label}: arrow through the note`)
@@ -118,7 +121,7 @@ describe('handwritten note layout', () => {
 })
 
 describe('handwritten note keeps the logo centred', () => {
-  it('leaves the logo in the middle of the frame, in every format, above or below, with or without the toolbar', () => {
+  it('leaves the logo in the middle of the frame (raised by a third of the toolbar strip when it’s shown), in every format, above or below', () => {
     const failures: string[] = []
     for (const f of FORMATS) {
       const { width: W, height: H } = f
@@ -130,7 +133,7 @@ describe('handwritten note keeps the logo centred', () => {
               const out = layoutText(W, H, art, { text, position, style: 'handwritten', color: '#000' }, measures, reserve)
               const cy = out.rect.y + out.rect.h / 2
               const cx = out.rect.x + out.rect.w / 2
-              if (Math.abs(cy - H / 2) > 0.5 || Math.abs(cx - W / 2) > 0.5) failures.push(`${f.ratio} ${aspect} ${position} ${Math.round(reserve)} ${text.length}`)
+              if (Math.abs(cy - (H / 2 - reserve / 3)) > 0.5 || Math.abs(cx - W / 2) > 0.5) failures.push(`${f.ratio} ${aspect} ${position} ${Math.round(reserve)} ${text.length}: logo middle at ${Math.round(cy)}`)
             }
           }
         }
@@ -167,9 +170,9 @@ describe('handwritten note without celebration lines', () => {
               const top = Math.min(out.rect.y, b.y, ...points.map((p) => p.y))
               const bottom = Math.max(out.rect.y + out.rect.h, b.y + b.h, ...points.map((p) => p.y))
               const dx = (left + right) / 2 - W / 2
-              const dy = (top + bottom) / 2 - H / 2
+              const dy = (top + bottom) / 2 - (H / 2 - reserve / 3)
               if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) failures.push(`${label}: off centre by ${Math.round(dx)}, ${Math.round(dy)}`)
-              if (left < 0 || right > W || top < reserve - 0.5 || bottom > H - reserve + 0.5) failures.push(`${label}: outside the frame or over the tldraw UI`)
+              if (left < 0 || right > W || top < 0.03 * Math.min(W, H) - 0.5 || bottom > H - reserve + 0.5) failures.push(`${label}: outside the frame or over the tldraw UI`)
               if (overlaps(b, out.rect)) failures.push(`${label}: note over the logo`)
             }
           }

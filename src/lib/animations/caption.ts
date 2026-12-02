@@ -80,7 +80,49 @@ export interface Measures {
 }
 
 /**
- * Places the logo with its optional text above or below it.
+ * How far everything moves up when the tldraw toolbar is shown, as a share of the strip kept
+ * clear for it. Half would centre the content in the space above the toolbar; the user found
+ * that a little high (2 Dec 2026), so it's a third.
+ */
+const TOOLBAR_LIFT = 1 / 3
+
+/**
+ * Places the logo with its optional text (see `layoutInFrame`). With the tldraw toolbar shown
+ * (`reserve` > 0), everything then moves up by a third of the toolbar strip's height, so the
+ * space above the content and the space between it and the toolbar look even (2 Dec 2026). The
+ * logo, text, arrow and celebration lines move together, and nothing comes closer to the top
+ * edge than 3% of the short side.
+ */
+export function layoutText(
+  W: number,
+  H: number,
+  art: Rect,
+  spec: TextSpec,
+  measures: Measures,
+  reserve = 0,
+): { rect: Rect; caption: Caption | null; note: Note | null } {
+  const out = layoutInFrame(W, H, art, spec, measures, reserve)
+  if (reserve <= 0) return out
+  const S = Math.min(W, H)
+  // The highest point of anything drawn: the logo, the text, the arrow, the celebration lines.
+  let top = out.rect.y
+  if (out.caption) top = Math.min(top, out.caption.y)
+  if (out.note) top = Math.min(top, noteBounds(out.note).y, ...[...out.note.arrow, ...out.note.heads[0], ...out.note.heads[1]].map((p) => p.y))
+  if (spec.marks !== false) {
+    for (const m of landingMarks({ W, H, S, rect: out.rect, seed: spec.seed ?? 0, note: out.note, ui: true })) top = Math.min(top, m.start.y, m.start.y + m.dir.y * m.len)
+  }
+  const lift = Math.max(0, Math.min(reserve * TOOLBAR_LIFT, top - 0.03 * S))
+  if (lift === 0) return out
+  const up = (p: Vec) => ({ x: p.x, y: p.y - lift })
+  return {
+    rect: { ...out.rect, y: out.rect.y - lift },
+    caption: out.caption && { ...out.caption, y: out.caption.y - lift },
+    note: out.note && { ...out.note, y: out.note.y - lift, arrow: out.note.arrow.map(up), heads: [out.note.heads[0].map(up), out.note.heads[1].map(up)] },
+  }
+}
+
+/**
+ * Places the logo with its optional text above or below it, centred in the whole frame.
  * Plain text and the logo are centred as one group. A handwritten note leaves the logo in the
  * middle of the frame and hangs below (or above) it, as far off as there is room for; only if
  * even the shortest arrow doesn't fit does the logo shrink, still centred.
@@ -89,7 +131,7 @@ export interface Measures {
  * space left between two `reserve` strips at the top and bottom (for the tldraw toolbar).
  * The measurers return a line's width at a font size, so this stays free of the DOM.
  */
-export function layoutText(
+function layoutInFrame(
   W: number,
   H: number,
   art: Rect,

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { FORMATS } from '../types'
 import { CAPTION_SIZE, captionAlpha, captionTooSmall, fitCaptionSize, layoutText, type CaptionPosition, type Measures } from './caption'
-import type { Rect } from './kit'
+import { canvasUiLayout } from './canvasUi'
+import { placeLogo, type Rect } from './kit'
 
 /** Stand-in for canvas text measuring: every character is half the font size wide. */
 const measure = (text: string, fontSize: number) => text.length * fontSize * 0.5
@@ -71,11 +72,11 @@ describe('layoutWithCaption', () => {
     expect(rect.h + gap + caption!.size).toBeLessThanOrEqual(0.8 * H + 0.5)
   })
 
-  it('keeps the logo and text clear of a reserved strip at the top and bottom', () => {
+  it('keeps the logo and text clear of the toolbar strip at the bottom, and off the top edge', () => {
     const tall = { x: 700, y: 140, w: 520, h: 800 }
     const reserve = 190
     const { rect, caption } = layoutWithCaption(W, H, tall, 'Replit builds on tldraw', 'below', measure, reserve)
-    expect(rect.y).toBeGreaterThanOrEqual(reserve - 0.5)
+    expect(rect.y).toBeGreaterThanOrEqual(0.03 * H - 0.5)
     expect(caption!.y + caption!.size).toBeLessThanOrEqual(H - reserve + 0.5)
   })
 
@@ -121,5 +122,35 @@ describe('captionTooSmall', () => {
 
   it('does not flag an empty caption', () => {
     expect(captionTooSmall(1080, 1080, '   ', measure)).toBe(false)
+  })
+})
+
+describe('with the tldraw UI on', () => {
+  /** The middle of the logo and its plain text, from top to bottom. */
+  function middle(W: number, H: number, text: string, position: CaptionPosition, reserve: number) {
+    const art = placeLogo(W, H, { width: 3.5, height: 1 }, 1)
+    const { rect, caption } = layoutWithCaption(W, H, art, text, position, measure, reserve)
+    const top = Math.min(rect.y, caption ? caption.y : Infinity)
+    const bottom = Math.max(rect.y + rect.h, caption ? caption.y + caption.size : -Infinity)
+    return (top + bottom) / 2
+  }
+
+  it('moves the logo and plain text up by a third of the toolbar strip’s height, in every format', () => {
+    const failures: string[] = []
+    for (const f of FORMATS) {
+      const reserve = canvasUiLayout(f.width, f.height).reserve
+      for (const text of ['', 'Welcome to tldraw, Replit']) {
+        for (const position of ['above', 'below'] as CaptionPosition[]) {
+          const m = middle(f.width, f.height, text, position, reserve)
+          const expected = f.height / 2 - reserve / 3
+          if (Math.abs(m - expected) > 0.5) failures.push(`${f.ratio} ${position} ${text.length}: middle at ${Math.round(m)}, not ${Math.round(expected)}`)
+        }
+      }
+    }
+    expect(failures).toEqual([])
+  })
+
+  it('leaves it centred in the whole frame when the UI is off', () => {
+    for (const f of FORMATS) expect(middle(f.width, f.height, 'Welcome to tldraw, Replit', 'below', 0)).toBeCloseTo(f.height / 2, 5)
   })
 })
