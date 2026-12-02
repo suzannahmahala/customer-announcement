@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { downloadBlob, exportVideo, fileNameFor } from '../../lib/export'
+import { exportGif, GIF_FPS } from '../../lib/gif'
 import type { PreparedLogo } from '../../lib/logo'
-import { FORMATS, FPS, LOOP_SECONDS, type Format, type Settings } from '../../lib/types'
+import { FORMATS, FPS, LOOP_SECONDS, type FileType, type Format, type Settings } from '../../lib/types'
+import { Segmented } from '../choices'
 import { LivePreview } from '../LivePreview'
 import { Check } from '../icons'
 
@@ -39,14 +41,15 @@ export function useExports(projectName: string, settings: Settings, logo: Prepar
     // Snapshot what to export, so edits made meanwhile don't change the files.
     const snapshot = structuredClone(live.current.settings)
     const { logo, projectName } = live.current
+    const encode = snapshot.fileType === 'gif' ? exportGif : exportVideo
     setJobs(Object.fromEntries(formats.map((f) => [f.id, { status: 'waiting' } as ExportJob])))
     setRunning(true)
     for (const f of formats) {
       if (controller.signal.aborted) break
       try {
         setJobs((j) => ({ ...j, [f.id]: { status: 'rendering', progress: 0 } }))
-        const blob = await exportVideo(snapshot, logo, f, (progress) => setJobs((j) => ({ ...j, [f.id]: { status: 'rendering', progress } })), controller.signal)
-        const fileName = fileNameFor(projectName, f)
+        const blob = await encode(snapshot, logo, f, (progress) => setJobs((j) => ({ ...j, [f.id]: { status: 'rendering', progress } })), controller.signal)
+        const fileName = fileNameFor(projectName, f, snapshot.fileType)
         setJobs((j) => ({ ...j, [f.id]: { status: 'done', blob, fileName } }))
         downloadBlob(blob, fileName)
       } catch (e) {
@@ -80,13 +83,16 @@ export function ExportPanel({
   exports,
   supported,
   onFormats,
+  onFileType,
   onClose,
 }: {
   settings: Settings
   logo: PreparedLogo | null
   exports: Exports
+  /** Whether this browser can encode MP4 (GIFs work in any browser). */
   supported: boolean
   onFormats: (ids: string[]) => void
+  onFileType: (fileType: FileType) => void
   onClose: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -104,6 +110,9 @@ export function ExportPanel({
   }, [])
   const hasJobs = total > 0
   const chosen = FORMATS.filter((f) => settings.formats.includes(f.id))
+  const gif = settings.fileType === 'gif'
+  const canExport = gif || supported
+  const noun = (n: number) => (gif ? (n === 1 ? 'GIF' : 'GIFs') : n === 1 ? 'video' : 'videos')
 
   // Escape or a click outside closes it (exporting carries on; the button shows progress).
   useEffect(() => {
@@ -131,18 +140,32 @@ export function ExportPanel({
     <div className="export-panel" ref={ref} role="dialog" aria-label="Export" tabIndex={-1}>
       <h2>{running ? 'Exporting' : hasJobs ? 'Exported' : 'Export'}</h2>
       <p className="sub">
-        {!supported
-          ? 'Video export needs a recent version of Chrome, Edge or Safari.'
+        {!canExport
+          ? 'MP4 export needs a recent version of Chrome, Edge or Safari. GIFs work in any browser.'
           : running
-            ? 'Keep this tab open. Each video downloads as soon as it’s ready.'
+            ? `Keep this tab open. Each ${noun(1)} downloads as soon as it’s ready.`
             : hasJobs
               ? done === 0
-                ? 'None of the videos could be exported. Try again, or try fewer sizes.'
+                ? `None of the ${noun(2)} could be exported. Try again, or try fewer sizes.`
                 : failed > 0
-                  ? 'Finished videos are in your downloads; the others could not be exported.'
-                  : 'Finished videos are in your downloads.'
+                  ? `Finished ${noun(2)} are in your downloads; the others could not be exported.`
+                  : `Finished ${noun(2)} are in your downloads.`
               : 'Each size plays here, so you can see how the logo and caption sit before choosing.'}
       </p>
+
+      {!hasJobs && (
+        <div className="export-type">
+          <Segmented<FileType>
+            label="File type"
+            value={settings.fileType}
+            onChange={onFileType}
+            options={[
+              { value: 'mp4', label: 'MP4 video' },
+              { value: 'gif', label: 'GIF' },
+            ]}
+          />
+        </div>
+      )}
 
       <div className="export-sizes">
         {shown.map((f) => {
@@ -203,7 +226,7 @@ export function ExportPanel({
 
       <div className="export-foot">
         <span className="muted">
-          {running ? `${done} of ${total} done` : hasJobs ? `${done} of ${total} downloaded` : `${LOOP_SECONDS} s loop · ${FPS} fps · MP4`}
+          {running ? `${done} of ${total} done` : hasJobs ? `${done} of ${total} downloaded` : gif ? `${LOOP_SECONDS} s loop · ${GIF_FPS} fps · GIF` : `${LOOP_SECONDS} s loop · ${FPS} fps · MP4`}
         </span>
         {running ? (
           <button className="btn-quiet" onClick={exports.cancel}>
@@ -226,8 +249,8 @@ export function ExportPanel({
             </button>
           </div>
         ) : (
-          <button className="btn-dark" disabled={!supported || !logo || chosen.length === 0} onClick={() => exports.start(chosen)}>
-            {chosen.length === 0 ? 'Choose a size' : `Export ${chosen.length} ${chosen.length === 1 ? 'video' : 'videos'}`}
+          <button className="btn-dark" disabled={!canExport || !logo || chosen.length === 0} onClick={() => exports.start(chosen)}>
+            {chosen.length === 0 ? 'Choose a size' : `Export ${chosen.length} ${noun(chosen.length)}`}
           </button>
         )}
       </div>

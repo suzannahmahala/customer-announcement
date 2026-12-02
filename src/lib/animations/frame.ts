@@ -40,7 +40,7 @@ export interface FrameOptions {
   captionMode?: CaptionMode
   /** Draw the tldraw toolbar over the canvas. */
   canvasUi?: boolean
-  /** Let the toolbar show the animation's own tool and button presses (the lab, for now). */
+  /** Let the toolbar show the animation's own tool and button presses. */
   toolFollowsAnimation?: boolean
 }
 

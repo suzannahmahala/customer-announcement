@@ -33,7 +33,9 @@ export function renderFrame(
   ctx.fillRect(0, 0, W, H)
   if (env) {
     const animation = getAnimation(settings.animation)
-    drawAnimationFrame(ctx, env, animation, t, paramsFor(settings, animation.id as AnimationId), { canvasUi: settings.canvasUi })
+    // The toolbar shows the tool each animation is using (the pen while it draws, the hand while
+    // the camera moves) and the buttons its cursor presses, as tldraw itself would.
+    drawAnimationFrame(ctx, env, animation, t, paramsFor(settings, animation.id as AnimationId), { canvasUi: settings.canvasUi, toolFollowsAnimation: true })
   } else if (settings.canvasUi) {
     drawCanvasUi(ctx, W, H, theme)
   }

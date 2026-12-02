@@ -189,6 +189,7 @@ export function Editor() {
             exports={exports}
             supported={exportSupported}
             onFormats={(formats) => patch({ formats })}
+            onFileType={(fileType) => patch({ fileType })}
             onClose={closeExport}
           />
         )}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { polyline, type Polyline } from './kit'
+import { defaults } from './kit'
 import { plotStyle, plotter, scribbleFromRuns } from './plotter'
 
 /**
@@ -47,6 +48,10 @@ describe('Drawn styles', () => {
   it('offers two styles, Sketchy and Precise', () => {
     const def = plotter.params.find((d) => d.key === 'style')
     expect(def?.kind === 'select' ? def.options.map((o) => o.value) : []).toEqual(['sketchy', 'precise'])
+  })
+
+  it('draws Precise with only the pen’s own lines: no faint pen-up moves between them', () => {
+    expect(defaults(plotter).travel).toBe(false)
   })
 
   it('draws a video saved with the old Scribble style as Sketchy, which now has its hatching', () => {

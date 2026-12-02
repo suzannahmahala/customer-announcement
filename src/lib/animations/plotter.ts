@@ -297,7 +297,8 @@ export const plotter: LabVariant = {
     { kind: 'select', key: 'ink', label: 'Ink', options: [{ value: 'ink', label: 'Black' }, { value: 'logo', label: 'Logo colour' }, { value: 'blue', label: 'Blue' }, { value: 'red', label: 'Red' }], default: 'ink' },
     { kind: 'toggle', key: 'contour', label: 'Outline first', default: true },
     { kind: 'toggle', key: 'cross', label: 'Cross-hatch', default: false },
-    { kind: 'toggle', key: 'travel', label: 'Show pen-up moves', default: true },
+    // Off since 2 Dec 2026 at the user's request: Precise is just the pen's own lines. Still in the lab.
+    { kind: 'toggle', key: 'travel', label: 'Show pen-up moves', default: false },
     { kind: 'toggle', key: 'resolve', label: 'Resolve to real logo', default: true },
     CELEBRATE_PARAM,
   ],

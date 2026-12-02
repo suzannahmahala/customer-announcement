@@ -217,9 +217,9 @@ export function Stage({
 
   // Any change to the video (a setting or a new logo) plays it again from the start, so its
   // effect shows straight away. Not while resizing by a handle, which holds still at the start
-  // itself, and not for the sizes ticked to export, which don't change the video. Without a
+  // itself, and not for the sizes or file type chosen to export, which don't change the video. Without a
   // logo there's nothing to play, so it goes back to the start and stays paused.
-  const videoKey = useMemo(() => JSON.stringify({ ...settings, formats: null }), [settings])
+  const videoKey = useMemo(() => JSON.stringify({ ...settings, formats: null, fileType: null }), [settings])
   const shown = useRef({ key: videoKey, logo })
   useEffect(() => {
     const was = shown.current

@@ -31,6 +31,7 @@ export function migrateSettings(raw: unknown): Settings {
     captionStyle: pick(r.captionStyle, ['plain', 'handwritten'], DEFAULT_SETTINGS.captionStyle),
     captionColor: pick(r.captionColor, ['ink', 'blue', 'violet', 'logo'], DEFAULT_SETTINGS.captionColor),
     formats: Array.isArray(r.formats) ? r.formats.filter((f): f is string => typeof f === 'string') : [...DEFAULT_SETTINGS.formats],
+    fileType: pick(r.fileType, ['mp4', 'gif'], DEFAULT_SETTINGS.fileType),
     previewFormat: typeof r.previewFormat === 'string' ? r.previewFormat : DEFAULT_SETTINGS.previewFormat,
   }
 }

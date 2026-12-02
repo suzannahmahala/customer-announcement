@@ -28,8 +28,12 @@ export interface Settings {
   /** Colour of a handwritten note. */
   captionColor: NoteColor
   formats: string[]
+  /** What Export makes: MP4 videos, or GIFs (half size) for places a video won't play. */
+  fileType: FileType
   previewFormat: string
 }
+
+export type FileType = 'mp4' | 'gif'
 
 export const CAPTION_MAX_LENGTH = 60
 export const NAME_MAX_LENGTH = 24
@@ -67,6 +71,7 @@ export const DEFAULT_SETTINGS: Settings = {
   captionStyle: 'plain',
   captionColor: 'blue',
   formats: ['landscape', 'square', 'classic'],
+  fileType: 'mp4',
   previewFormat: 'landscape',
 }
 

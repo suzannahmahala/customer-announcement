@@ -95,6 +95,12 @@ describe('migrateSettings', () => {
     expect(DEFAULT_SETTINGS).not.toHaveProperty('captionSize')
   })
 
+  it('remembers whether to export MP4 or GIF, MP4 unless GIF was chosen', () => {
+    expect(migrateSettings({}).fileType).toBe('mp4')
+    expect(migrateSettings({ fileType: 'gif' }).fileType).toBe('gif')
+    expect(migrateSettings({ fileType: 'avi' }).fileType).toBe('mp4')
+  })
+
   it('starts new videos as the spec says', () => {
     expect(DEFAULT_SETTINGS).toMatchObject({
       animation: 'dragged',

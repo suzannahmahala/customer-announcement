@@ -2,7 +2,8 @@ import { ArrayBufferTarget, Muxer } from 'mp4-muxer'
 import { ensureAssets } from './assets'
 import type { PreparedLogo } from './logo'
 import { renderFrame } from './render'
-import { FPS, FRAME_COUNT, type Format, type Settings } from './types'
+import { gifSize } from './gif'
+import { FPS, FRAME_COUNT, type FileType, type Format, type Settings } from './types'
 
 export function canExportVideo(): boolean {
   return typeof window !== 'undefined' && 'VideoEncoder' in window && 'VideoFrame' in window
@@ -102,13 +103,15 @@ export async function renderThumbnail(settings: Settings, logo: PreparedLogo | n
   return new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.85))
 }
 
-export function fileNameFor(projectName: string, format: Format): string {
+/** e.g. replit-16x9-1920x1080.mp4, or replit-16x9-960x540.gif: named by the file's own size. */
+export function fileNameFor(projectName: string, format: Format, fileType: FileType = 'mp4'): string {
   const slug =
     projectName
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '') || 'logo-loop'
-  return `${slug}-${format.ratio.replace(':', 'x')}-${format.width}x${format.height}.mp4`
+  const { width, height } = fileType === 'gif' ? gifSize(format) : format
+  return `${slug}-${format.ratio.replace(':', 'x')}-${width}x${height}.${fileType}`
 }
 
 export function downloadBlob(blob: Blob, fileName: string) {

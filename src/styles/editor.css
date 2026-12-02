@@ -728,6 +728,13 @@
   color: var(--muted);
 }
 
+.export-type {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: -6px 0 16px;
+}
+
 .export-sizes {
   display: flex;
   align-items: flex-end;

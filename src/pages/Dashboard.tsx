@@ -5,6 +5,7 @@ import { LivePreview } from '../components/LivePreview'
 import { NEW_NAME } from '../components/editor/TopBar'
 import { useWidth } from '../components/useWidth'
 import { createProject, deleteProject, duplicateProject, getLogo, listProjects, restoreProject } from '../lib/db'
+import { addExamplesOnFirstVisit } from '../lib/examples'
 import { prepareLogo, type PreparedLogo } from '../lib/logo'
 import { getFormat, type ProjectRecord } from '../lib/types'
 
@@ -21,7 +22,12 @@ export function Dashboard() {
   const refresh = useCallback(() => {
     listProjects().then(setProjects)
   }, [])
-  useEffect(refresh, [refresh])
+  // On the very first visit, a few examples are added before the list is shown.
+  useEffect(() => {
+    addExamplesOnFirstVisit()
+      .catch(() => 0)
+      .then(refresh)
+  }, [refresh])
 
   const create = async () => {
     const p = await createProject(NEW_NAME)
