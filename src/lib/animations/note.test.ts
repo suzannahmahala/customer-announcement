@@ -3,7 +3,7 @@ import { FORMATS } from '../types'
 import { layoutText, type CaptionPosition, type CaptionSize, type Measures } from './caption'
 import { canvasUiLayout } from './canvasUi'
 import { placeLogo, type Rect } from './kit'
-import { noteBounds } from './note'
+import { noteBounds, noteState } from './note'
 import type { Vec } from '../motion'
 
 /** Stand-in for canvas text measuring: every character is half the font size wide. */
@@ -103,5 +103,41 @@ describe('handwritten note layout', () => {
       }
     }
     expect(failures).toEqual([])
+  })
+})
+
+describe('noteState', () => {
+  // 8 characters: writing takes 0.35 + 0.045 × 8 = 0.71 s, then the arrow 0.35 s.
+  const write = 0.71
+
+  it('shows the whole note at the loop point', () => {
+    expect(noteState('fade', 0, 4, 8)).toEqual({ alpha: 1, write: 1, arrow: 1 })
+  })
+
+  it('fades the note out as the logo leaves', () => {
+    const a = noteState('fade', 1.15, 4, 8).alpha
+    expect(a).toBeGreaterThan(0)
+    expect(a).toBeLessThan(1)
+    expect(noteState('fade', 2, 4, 8).alpha).toBe(0)
+  })
+
+  it('writes the text, then draws the arrow', () => {
+    const writing = noteState('fade', 4.2, 4, 8)
+    expect(writing.alpha).toBe(1)
+    expect(writing.write).toBeGreaterThan(0)
+    expect(writing.write).toBeLessThan(1)
+    expect(writing.arrow).toBe(0)
+    const pointing = noteState('fade', 4 + write + 0.1, 4, 8)
+    expect(pointing.write).toBe(1)
+    expect(pointing.arrow).toBeGreaterThan(0)
+    expect(pointing.arrow).toBeLessThan(1)
+  })
+
+  it('has finished before the loop ends for the latest landing and the longest text', () => {
+    expect(noteState('fade', 7.95, 7.2, 60)).toEqual({ alpha: 1, write: 1, arrow: 1 })
+  })
+
+  it('keeps "always" notes fully drawn', () => {
+    for (const t of [0, 2, 4.2, 7.9]) expect(noteState('always', t, 4, 8)).toEqual({ alpha: 1, write: 1, arrow: 1 })
   })
 })

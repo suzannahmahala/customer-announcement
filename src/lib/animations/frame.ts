@@ -1,5 +1,6 @@
 import { drawCanvasUi } from './canvasUi'
-import { captionAlpha, drawCaption, type CaptionMode } from './caption'
+import { captionAlpha, creditFont, drawCaption, type CaptionMode } from './caption'
+import { drawNote, noteState } from './note'
 import { drawLandingMarks } from './common'
 import type { Env, LabVariant, Params } from './kit'
 
@@ -14,8 +15,8 @@ export interface FrameOptions {
 
 /**
  * Everything drawn on top of the background for one frame, in order: the animation, its
- * landing marks, the caption, the toolbar, then anything the animation keeps in front of the
- * toolbar (a cursor pressing its buttons). The prototype's renderer and the lab both use
+ * landing marks, "× tldraw", the text (plain, or a handwritten note), the toolbar, then
+ * anything the animation keeps in front of the toolbar (a cursor pressing its buttons). The prototype's renderer and the lab both use
  * this, so they draw frames the same way.
  */
 export function drawAnimationFrame(ctx: CanvasRenderingContext2D, env: Env, animation: LabVariant, t: number, p: Params, opts: FrameOptions = {}) {
@@ -24,7 +25,10 @@ export function drawAnimationFrame(ctx: CanvasRenderingContext2D, env: Env, anim
   ctx.restore()
   const settle = animation.settle(env, p)
   if (p.celebrate !== undefined) drawLandingMarks(ctx, env, t, settle, String(p.celebrate))
-  if (env.caption) drawCaption(ctx, env.caption, env.theme.ink, captionAlpha(opts.captionMode ?? 'fade', t, settle))
+  const mode = opts.captionMode ?? 'fade'
+  if (env.credit) drawCaption(ctx, env.credit, env.theme.ink, captionAlpha(mode, t, settle), creditFont)
+  if (env.caption) drawCaption(ctx, env.caption, env.theme.ink, captionAlpha(mode, t, settle))
+  if (env.note) drawNote(ctx, env.note, noteState(mode, t, settle, [...env.note.text].length), env.S)
   if (opts.canvasUi) drawCanvasUi(ctx, env.W, env.H, env.theme, opts.toolFollowsAnimation ? animation.ui?.(env, t, p) : undefined)
   if (animation.overlay) {
     ctx.save()

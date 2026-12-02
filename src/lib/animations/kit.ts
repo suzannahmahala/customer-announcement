@@ -9,6 +9,9 @@ import type { Theme } from '../theme'
  */
 
 export const LOOP = 8
+/** When every animation starts taking its logo away; any text fades out over `TEXT_FADE_OUT` from here. */
+export const OUT_START = 1
+export const TEXT_FADE_OUT = 0.3
 
 export interface Rect {
   x: number

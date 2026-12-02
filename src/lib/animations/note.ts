@@ -1,7 +1,8 @@
 import { DRAW_FONT } from '../assets'
-import type { Vec } from '../motion'
-import type { CaptionPosition, CaptionSize } from './caption'
-import type { Note, Rect } from './kit'
+import { clamp, easeInOutCubic, easeInOutSine, easeOutCubic, type Vec } from '../motion'
+import { densify, drawStroke } from '../strokes'
+import type { CaptionMode, CaptionPosition, CaptionSize } from './caption'
+import { LOOP, OUT_START, TEXT_FADE_OUT, type Note, type Rect } from './kit'
 
 // A handwritten note on the canvas: a line in tldraw's handwriting font, tilted a little, with
 // a hand-drawn arrow to the logo. Above, it sits up and to the right of the logo; below, down
@@ -124,4 +125,76 @@ export function placeNote(opts: {
     return [end, { x: end.x + d.x * 0.035 * S, y: end.y + d.y * 0.035 * S }]
   }
   return { text, size, x, y, width, angle, color, arrow, heads: [head(0.5), head(-0.5)] }
+}
+
+/** How long the text takes to write on: longer lines take longer, within limits. */
+function writeTime(chars: number) {
+  return clamp(0.35 + 0.045 * chars, 0.5, 1.1)
+}
+const ARROW_TIME = 0.35
+
+/**
+ * How much of the note shows at time t (each 0 – 1).
+ * `fade`: once the logo has landed (`settle`), the text writes itself on from left to right,
+ * then the arrow draws in. It is all there across the loop point, and fades out as the logo
+ * starts to leave, so the first and last frames match. A note that would not finish before
+ * the loop ends starts early instead.
+ * `always`: fully drawn the whole loop.
+ */
+export function noteState(mode: CaptionMode, t: number, settle: number, chars: number): { alpha: number; write: number; arrow: number } {
+  if (mode === 'always') return { alpha: 1, write: 1, arrow: 1 }
+  const wt = writeTime(chars)
+  const start = Math.min(settle, LOOP - wt - ARROW_TIME - 0.15)
+  if (t >= start) {
+    return {
+      alpha: 1,
+      write: easeInOutSine(clamp((t - start) / wt)),
+      arrow: easeOutCubic(clamp((t - start - wt) / ARROW_TIME)),
+    }
+  }
+  if (t < OUT_START) return { alpha: 1, write: 1, arrow: 1 }
+  if (t < OUT_START + TEXT_FADE_OUT) return { alpha: 1 - easeInOutCubic((t - OUT_START) / TEXT_FADE_OUT), write: 1, arrow: 1 }
+  return { alpha: 0, write: 0, arrow: 0 }
+}
+
+/** Draws the note as far as `state` says: the text revealed from the left with a soft edge, then the arrow. */
+export function drawNote(ctx: CanvasRenderingContext2D, note: Note, state: { alpha: number; write: number; arrow: number }, S: number) {
+  if (state.alpha <= 0 || state.write <= 0) return
+  ctx.save()
+  ctx.globalAlpha *= state.alpha
+
+  ctx.save()
+  ctx.translate(note.x, note.y)
+  ctx.rotate(note.angle)
+  ctx.font = noteFont(note.size)
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  const x0 = -note.width / 2
+  const edge = note.size * 0.6
+  const reveal = x0 + state.write * (note.width + edge)
+  if (state.write >= 1) {
+    ctx.fillStyle = note.color
+  } else if (/^#[0-9a-f]{6}$/i.test(note.color)) {
+    // Solid up to just behind the reveal point, fading to nothing at it.
+    const g = ctx.createLinearGradient(reveal - edge, 0, reveal, 0)
+    g.addColorStop(0, note.color)
+    g.addColorStop(1, `${note.color}00`)
+    ctx.fillStyle = g
+  } else {
+    ctx.beginPath()
+    ctx.rect(x0 - note.size, -note.size * 2, reveal - x0 + note.size, note.size * 4)
+    ctx.clip()
+    ctx.fillStyle = note.color
+  }
+  ctx.fillText(note.text, x0, 0)
+  ctx.restore()
+
+  if (state.arrow > 0) {
+    const size = S * 0.0055
+    drawStroke(ctx, note.arrow, { size, color: note.color, thinning: 0.3 }, state.arrow)
+    // The head grows out from the tip as the shaft arrives.
+    const head = clamp((state.arrow - 0.85) / 0.15)
+    if (head > 0) for (const h of note.heads) drawStroke(ctx, densify(h, size), { size, color: note.color, thinning: 0.3 }, head)
+  }
+  ctx.restore()
 }

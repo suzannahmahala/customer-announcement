@@ -1,6 +1,6 @@
 import { DRAW_FONT, SANS_FONT } from '../assets'
 import { clamp, easeInOutCubic } from '../motion'
-import { LOOP, type Caption, type Note, type Rect } from './kit'
+import { LOOP, OUT_START, TEXT_FADE_OUT, type Caption, type Note, type Rect } from './kit'
 import { measureNote, placeNote } from './note'
 
 export type CaptionSize = 'small' | 'medium' | 'large'
@@ -15,9 +15,6 @@ export type NoteColor = 'blue' | 'logo' | 'ink'
 const CAPTION_SIZES: Record<CaptionSize, number> = { small: 0.034, medium: 0.046, large: 0.06 }
 const FONT_WEIGHT = 500
 
-/** When the logo starts to leave. Every animation begins its way out at 1 s. */
-const OUT_START = 1
-const FADE_OUT = 0.3
 const FADE_IN = 0.5
 
 export function captionFont(size: number) {
@@ -154,16 +151,17 @@ export function captionAlpha(mode: CaptionMode, t: number, settle: number): numb
   if (mode === 'always') return 1
   const inAt = Math.min(settle, LOOP - FADE_IN)
   if (t < OUT_START) return 1
-  if (t < OUT_START + FADE_OUT) return 1 - easeInOutCubic((t - OUT_START) / FADE_OUT)
+  if (t < OUT_START + TEXT_FADE_OUT) return 1 - easeInOutCubic((t - OUT_START) / TEXT_FADE_OUT)
   if (t < inAt) return 0
   return easeInOutCubic(clamp((t - inAt) / FADE_IN))
 }
 
-export function drawCaption(ctx: CanvasRenderingContext2D, caption: Caption, color: string, alpha: number) {
+/** Draws a centred line of text: the plain caption, or "× tldraw" with `creditFont`. */
+export function drawCaption(ctx: CanvasRenderingContext2D, caption: Caption, color: string, alpha: number, font = captionFont) {
   if (alpha <= 0) return
   ctx.save()
   ctx.globalAlpha *= alpha
-  ctx.font = captionFont(caption.size)
+  ctx.font = font(caption.size)
   ctx.textAlign = 'center'
   ctx.textBaseline = 'top'
   ctx.fillStyle = color
