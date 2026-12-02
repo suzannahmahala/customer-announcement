@@ -1,0 +1,213 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { downloadBlob, exportVideo, fileNameFor } from '../../lib/export'
+import type { PreparedLogo } from '../../lib/logo'
+import { FORMATS, FPS, LOOP_SECONDS, type Format, type Settings } from '../../lib/types'
+import { LivePreview } from '../LivePreview'
+import { Check } from '../icons'
+
+export type ExportJob =
+  | { status: 'waiting' }
+  | { status: 'rendering'; progress: number }
+  | { status: 'done'; blob: Blob; fileName: string }
+  | { status: 'error'; message: string }
+  | { status: 'cancelled' }
+
+/**
+ * Runs exports one size at a time and downloads each as soon as it's ready. Lives in the editor
+ * page, so closing the panel doesn't stop it; leaving the editor does.
+ */
+export function useExports(projectName: string, settings: Settings, logo: PreparedLogo | null) {
+  const [jobs, setJobs] = useState<Record<string, ExportJob>>({})
+  const [running, setRunning] = useState(false)
+  const abort = useRef<AbortController | null>(null)
+  const live = useRef({ projectName, settings, logo })
+  live.current = { projectName, settings, logo }
+
+  useEffect(() => () => abort.current?.abort(), [])
+
+  const start = useCallback(async (formats: Format[]) => {
+    const controller = new AbortController()
+    abort.current = controller
+    // Snapshot what to export, so edits made meanwhile don't change the files.
+    const snapshot = structuredClone(live.current.settings)
+    const { logo, projectName } = live.current
+    setJobs(Object.fromEntries(formats.map((f) => [f.id, { status: 'waiting' } as ExportJob])))
+    setRunning(true)
+    for (const f of formats) {
+      if (controller.signal.aborted) break
+      try {
+        setJobs((j) => ({ ...j, [f.id]: { status: 'rendering', progress: 0 } }))
+        const blob = await exportVideo(snapshot, logo, f, (progress) => setJobs((j) => ({ ...j, [f.id]: { status: 'rendering', progress } })), controller.signal)
+        const fileName = fileNameFor(projectName, f)
+        setJobs((j) => ({ ...j, [f.id]: { status: 'done', blob, fileName } }))
+        downloadBlob(blob, fileName)
+      } catch (e) {
+        if (controller.signal.aborted) break
+        setJobs((j) => ({ ...j, [f.id]: { status: 'error', message: (e as Error).message || 'This size could not be exported.' } }))
+      }
+    }
+    // Anything not finished when cancelled says so; finished files stay downloadable.
+    if (controller.signal.aborted) setJobs((j) => Object.fromEntries(Object.entries(j).map(([k, v]) => [k, v.status === 'done' || v.status === 'error' ? v : { status: 'cancelled' }])))
+    setRunning(false)
+  }, [])
+
+  const cancel = useCallback(() => abort.current?.abort(), [])
+  const clear = useCallback(() => setJobs({}), [])
+  const done = Object.values(jobs).filter((j) => j.status === 'done').length
+  const total = Object.keys(jobs).length
+  return { jobs, running, start, cancel, clear, done, total }
+}
+
+type Exports = ReturnType<typeof useExports>
+
+const THUMB_HEIGHT = 120
+
+/**
+ * Opens under Export: every size playing at its real shape, ticked or not (the brief's three
+ * by default), then progress on each and a clear done state.
+ */
+export function ExportPanel({
+  settings,
+  logo,
+  exports,
+  supported,
+  onFormats,
+  onClose,
+}: {
+  settings: Settings
+  logo: PreparedLogo | null
+  exports: Exports
+  supported: boolean
+  onFormats: (ids: string[]) => void
+  onClose: () => void
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const { jobs, running, done, total } = exports
+  const hasJobs = total > 0
+  const chosen = FORMATS.filter((f) => settings.formats.includes(f.id))
+
+  // Escape or a click outside closes it (exporting carries on; the button shows progress).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const onDown = (e: MouseEvent) => {
+      const el = e.target as HTMLElement
+      if (!ref.current?.contains(el) && !el.closest('.export-button')) onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('mousedown', onDown)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('mousedown', onDown)
+    }
+  }, [onClose])
+
+  const toggle = (id: string) => onFormats(settings.formats.includes(id) ? settings.formats.filter((x) => x !== id) : FORMATS.map((f) => f.id).filter((x) => x === id || settings.formats.includes(x)))
+  const shown = hasJobs ? FORMATS.filter((f) => jobs[f.id]) : FORMATS
+
+  return (
+    <div className="export-panel" ref={ref} role="dialog" aria-label="Export">
+      <h2>{running ? 'Exporting' : hasJobs ? 'Exported' : 'Export'}</h2>
+      <p className="sub">
+        {!supported
+          ? 'Video export needs a recent version of Chrome, Edge or Safari.'
+          : running
+            ? 'Keep this tab open. Each video downloads as soon as it’s ready.'
+            : hasJobs
+              ? 'Finished videos are in your downloads.'
+              : 'Each size plays here, so you can see how the logo and caption sit before choosing.'}
+      </p>
+
+      <div className="export-sizes">
+        {shown.map((f) => {
+          const job = jobs[f.id]
+          const on = settings.formats.includes(f.id)
+          const width = Math.round((THUMB_HEIGHT * f.width) / f.height)
+          return (
+            <div key={f.id} className={`export-size${!hasJobs && !on ? ' off' : ''}`}>
+              {hasJobs ? (
+                <div className="export-thumb" style={{ width }}>
+                  <LivePreview settings={settings} logo={logo} frame={f} width={width} playing={false} />
+                  {job?.status === 'rendering' && (
+                    <span className="bar">
+                      <i style={{ width: `${Math.round(job.progress * 100)}%` }} />
+                    </span>
+                  )}
+                  {job?.status === 'done' && (
+                    <span className="badge">
+                      <Check size={12} />
+                      Downloaded
+                    </span>
+                  )}
+                  {(job?.status === 'waiting' || job?.status === 'cancelled') && <span className="veil" />}
+                </div>
+              ) : (
+                <button className="export-thumb" style={{ width }} role="checkbox" aria-checked={on} aria-label={`${f.ratio} ${f.label}`} onClick={() => toggle(f.id)}>
+                  <LivePreview settings={settings} logo={logo} frame={f} width={width} />
+                  <span className="tick" aria-hidden>
+                    {on && <Check size={11} />}
+                  </span>
+                </button>
+              )}
+              <div className="export-caption">
+                <b>{f.ratio}</b>
+                <small>
+                  {!job
+                    ? f.use
+                    : job.status === 'waiting'
+                      ? 'Next'
+                      : job.status === 'rendering'
+                        ? `${Math.round(job.progress * 100)}%`
+                        : job.status === 'done'
+                          ? `${formatBytes(job.blob.size)}`
+                          : job.status === 'cancelled'
+                            ? 'Cancelled'
+                            : job.message}
+                </small>
+                {job?.status === 'done' && (
+                  <button className="link again" onClick={() => downloadBlob(job.blob, job.fileName)}>
+                    Download again
+                  </button>
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      <div className="export-foot">
+        <span className="muted">
+          {running ? `${done} of ${total} done` : hasJobs ? `${done} of ${total} downloaded` : `${LOOP_SECONDS} s loop · ${FPS} fps · MP4`}
+        </span>
+        {running ? (
+          <button className="btn-quiet" onClick={exports.cancel}>
+            Cancel
+          </button>
+        ) : hasJobs ? (
+          <div className="foot-actions">
+            <button className="btn-quiet" onClick={exports.clear}>
+              Export again
+            </button>
+            <button
+              className="btn-dark"
+              onClick={() => {
+                exports.clear()
+                onClose()
+              }}
+            >
+              Done
+            </button>
+          </div>
+        ) : (
+          <button className="btn-dark" disabled={!supported || !logo || chosen.length === 0} onClick={() => exports.start(chosen)}>
+            {chosen.length === 0 ? 'Choose a size' : `Export ${chosen.length} ${chosen.length === 1 ? 'video' : 'videos'}`}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function formatBytes(n: number): string {
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`
+  return `${(n / 1024 / 1024).toFixed(1)} MB`
+}

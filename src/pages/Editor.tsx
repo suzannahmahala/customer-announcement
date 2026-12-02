@@ -6,7 +6,7 @@ import { MoreSettings } from '../components/editor/MoreSettings'
 import { MotionPicker } from '../components/editor/MotionPicker'
 import { Stage } from '../components/editor/Stage'
 import { NEW_NAME, TopBar, type SaveState } from '../components/editor/TopBar'
-import { ExportDialog } from '../components/ExportDialog'
+import { ExportPanel, useExports } from '../components/editor/ExportPanel'
 import { captionTooSmall, measureCaption } from '../lib/animations/caption'
 import { hexToRgb } from '../lib/color'
 import { getLogo, getProject, putLogo, updateProject } from '../lib/db'
@@ -27,7 +27,7 @@ export function Editor() {
   const [logoName, setLogoName] = useState<string | null>(null)
   const [logoError, setLogoError] = useState<string | null>(null)
   const [saveState, setSaveState] = useState<SaveState>('saved')
-  const [exporting, setExporting] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
 
   // ── Load ──
@@ -99,6 +99,8 @@ export function Editor() {
   useEffect(() => () => pendingSave.current?.(), [])
 
   const patch = useCallback((p: Partial<Settings>) => setSettings((s) => (s ? { ...s, ...p } : s)), [])
+  const exports = useExports(name, renderSettings ?? (settings as Settings), logo)
+  const closeExport = useCallback(() => setExportOpen(false), [])
 
   const applyLogo = useCallback(
     async (file: File, displayName?: string) => {
@@ -161,13 +163,30 @@ export function Editor() {
     <div className="editor">
       <TopBar name={name} onName={setName} saveState={saveState}>
         <button
-          className="btn-dark"
-          disabled={!logo || exportFormats.length === 0 || !exportSupported}
-          title={!exportSupported ? 'Video export needs a recent version of Chrome, Edge or Safari' : undefined}
-          onClick={() => setExporting(true)}
+          className={`btn-dark export-button${exports.running ? ' busy' : ''}`}
+          disabled={!logo}
+          aria-expanded={exportOpen}
+          aria-haspopup="dialog"
+          onClick={() => setExportOpen((o) => !o)}
         >
-          Export <span className="count">{exportFormats.length}</span>
+          {exports.running ? (
+            `Exporting ${Math.min(exports.done + 1, exports.total)} of ${exports.total}`
+          ) : (
+            <>
+              Export <span className="count">{exportFormats.length}</span>
+            </>
+          )}
         </button>
+        {exportOpen && (
+          <ExportPanel
+            settings={renderSettings}
+            logo={logo}
+            exports={exports}
+            supported={exportSupported}
+            onFormats={(formats) => patch({ formats })}
+            onClose={closeExport}
+          />
+        )}
       </TopBar>
 
       <div className="editor-body">
@@ -191,7 +210,6 @@ export function Editor() {
         <Stage settings={renderSettings} logo={logo} onPatch={patch} onDropFile={applyLogo} onChooseFile={() => fileInput.current?.click()} onPickSample={applySample} />
       </div>
 
-      {exporting && <ExportDialog projectName={name} settings={renderSettings} logo={logo} formats={exportFormats} onClose={() => setExporting(false)} />}
     </div>
   )
 }
