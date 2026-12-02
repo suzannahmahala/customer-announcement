@@ -1,20 +1,52 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { NewProjectDialog } from '../components/NewProjectDialog'
-import { deleteProject, duplicateProject, listProjects } from '../lib/db'
-import { animationLabel } from '../lib/settings'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Dots, Plus } from '../components/icons'
+import { LivePreview } from '../components/LivePreview'
+import { NEW_NAME } from '../components/editor/TopBar'
+import { useWidth } from '../components/useWidth'
+import { createProject, deleteProject, duplicateProject, getLogo, listProjects, restoreProject } from '../lib/db'
+import { prepareLogo, type PreparedLogo } from '../lib/logo'
 import { getFormat, type ProjectRecord } from '../lib/types'
 
+/** Search only helps once the list is long. */
+const SEARCH_FROM = 13
+const UNDO_MS = 6000
+
 export function Dashboard() {
+  const navigate = useNavigate()
   const [projects, setProjects] = useState<ProjectRecord[] | null>(null)
-  const [creating, setCreating] = useState(false)
   const [query, setQuery] = useState('')
+  const [deleted, setDeleted] = useState<{ project: ProjectRecord; logo: Blob | undefined } | null>(null)
 
   const refresh = useCallback(() => {
     listProjects().then(setProjects)
   }, [])
-
   useEffect(refresh, [refresh])
+
+  const create = async () => {
+    const p = await createProject(NEW_NAME)
+    navigate(`/p/${p.id}`)
+  }
+
+  const remove = async (project: ProjectRecord) => {
+    const logo = await getLogo(project.id)
+    await deleteProject(project.id)
+    setDeleted({ project, logo })
+    refresh()
+  }
+
+  const undo = async () => {
+    if (!deleted) return
+    await restoreProject(deleted.project, deleted.logo)
+    setDeleted(null)
+    refresh()
+  }
+
+  useEffect(() => {
+    if (!deleted) return
+    const t = setTimeout(() => setDeleted(null), UNDO_MS)
+    return () => clearTimeout(t)
+  }, [deleted])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -24,56 +56,80 @@ export function Dashboard() {
 
   return (
     <div className="dashboard">
-      <header className="topbar">
-        <div className="brand">Logo Loops</div>
-        <button className="button primary" onClick={() => setCreating(true)}>
-          New video
+      <header className="dash-top">
+        <div className="brand">
+          <b>tldraw</b>
+          <span>Announcements</span>
+        </div>
+        <button className="btn-dark" onClick={create}>
+          New announcement
         </button>
       </header>
 
-      <main className="dashboard-main">
-        <div className="dashboard-heading">
-          <h1>Videos</h1>
-          {projects && projects.length > 0 && (
-            <input
-              className="input search"
-              type="search"
-              placeholder="Search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
+      <main className="dash">
+        <div className="dash-heading">
+          <h1>Announcements</h1>
+          {projects && projects.length >= SEARCH_FROM && (
+            <input className="input search" type="search" placeholder="Search" aria-label="Search announcements" value={query} onChange={(e) => setQuery(e.target.value)} />
           )}
         </div>
 
         {projects === null ? null : projects.length === 0 ? (
-          <div className="empty">
-            <h2>No videos yet</h2>
-            <p>Upload a customer's logo and turn it into an 8-second looping video for social.</p>
-            <button className="button primary" onClick={() => setCreating(true)}>
-              Create your first video
+          <div className="dash-empty">
+            <h2>No announcements yet</h2>
+            <p>Drop in a customer's logo and get an 8-second looping video for X and LinkedIn.</p>
+            <button className="btn-dark" onClick={create}>
+              New announcement
             </button>
           </div>
         ) : (
-          <div className="grid">
-            <button className="card new-card" onClick={() => setCreating(true)}>
-              <span className="new-card-plus">+</span>
-              <span>New video</span>
+          <div className="cards">
+            <button className="card new-card" onClick={create}>
+              <span className="im">
+                <span className="new-inner">
+                  <Plus size={22} />
+                  New
+                </span>
+              </span>
             </button>
             {filtered!.map((p) => (
-              <ProjectCard key={p.id} project={p} onChange={refresh} />
+              <Card
+                key={p.id}
+                project={p}
+                onDuplicate={async () => {
+                  await duplicateProject(p.id)
+                  refresh()
+                }}
+                onDelete={() => remove(p)}
+              />
             ))}
+            {filtered!.length === 0 && <p className="muted no-match">No announcements match “{query}”.</p>}
           </div>
         )}
       </main>
 
-      {creating && <NewProjectDialog onClose={() => setCreating(false)} />}
+      {deleted && (
+        <div className="toast" role="status">
+          Deleted {deleted.project.name}
+          <button onClick={undo}>Undo</button>
+        </div>
+      )}
     </div>
   )
 }
 
-function ProjectCard({ project, onChange }: { project: ProjectRecord; onChange: () => void }) {
+/**
+ * One announcement: its still, named by the customer. Hovering or focusing it plays the loop
+ * (the logo is loaded the first time) and shows a menu.
+ */
+function Card({ project, onDuplicate, onDelete }: { project: ProjectRecord; onDuplicate: () => void; onDelete: () => void }) {
   const [thumbUrl, setThumbUrl] = useState<string | null>(null)
+  const [active, setActive] = useState(false)
+  const [logo, setLogo] = useState<PreparedLogo | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const imRef = useRef<HTMLSpanElement>(null)
+  const width = useWidth(imRef)
+  const loading = useRef(false)
 
   useEffect(() => {
     if (!project.thumbnail) return
@@ -82,61 +138,84 @@ function ProjectCard({ project, onChange }: { project: ProjectRecord; onChange: 
     return () => URL.revokeObjectURL(url)
   }, [project.thumbnail])
 
+  const wake = () => {
+    setActive(true)
+    if (logo || loading.current) return
+    loading.current = true
+    getLogo(project.id)
+      .then((blob) => (blob ? prepareLogo(blob) : null))
+      .then((l) => l && setLogo(l))
+      .catch(() => {})
+  }
+
   useEffect(() => {
     if (!menuOpen) return
     const close = () => setMenuOpen(false)
     window.addEventListener('click', close)
-    return () => window.removeEventListener('click', close)
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('click', close)
+      window.removeEventListener('keydown', onKey)
+    }
   }, [menuOpen])
 
-  const formats = project.settings.formats.map((id) => getFormat(id).ratio)
-  const uniqueRatios = [...new Set(formats)]
+  // The dashboard plays the landscape loop, as the stills are landscape.
+  const settings = useMemo(() => ({ ...project.settings, customerName: project.settings.customerName.trim() || project.name }), [project])
+  const frame = getFormat('landscape')
 
   return (
-    <div className="card project-card">
+    <div
+      className={`card${active ? ' active' : ''}`}
+      onPointerEnter={wake}
+      onPointerLeave={() => !menuOpen && setActive(false)}
+      onFocus={wake}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setActive(false)}
+    >
       <Link to={`/p/${project.id}`} className="card-link">
-        <div className="thumb">
+        <span className="im" ref={imRef}>
           {thumbUrl ? <img src={thumbUrl} alt="" /> : <span className="thumb-empty">No logo yet</span>}
-        </div>
-        <div className="card-meta">
-          <div className="card-title" title={project.name}>
-            {project.name}
-          </div>
-          <div className="card-sub">
-            {animationLabel(project.settings.animation)} · Edited {formatDate(project.updatedAt)}
-            {uniqueRatios.length > 0 && <> · {uniqueRatios.join(', ')}</>}
-          </div>
-        </div>
+          {active && logo && width > 0 && (
+            <span className="im-live">
+              <LivePreview settings={settings} logo={logo} frame={frame} width={width} />
+            </span>
+          )}
+        </span>
+        <span className="card-meta">
+          <b title={project.name}>{project.name}</b>
+          <span>{formatDate(project.updatedAt)}</span>
+        </span>
       </Link>
       <div className="card-menu">
         <button
-          className="icon-button"
-          aria-label="More actions"
+          className="menu-button"
+          aria-label={`More actions for ${project.name}`}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
           onClick={(e) => {
             e.stopPropagation()
             setMenuOpen((v) => !v)
           }}
         >
-          ⋯
+          <Dots size={14} />
         </button>
         {menuOpen && (
-          <div className="menu" onClick={(e) => e.stopPropagation()}>
+          <div className="menu" role="menu" onClick={(e) => e.stopPropagation()}>
             <button
-              onClick={async () => {
+              role="menuitem"
+              onClick={() => {
                 setMenuOpen(false)
-                await duplicateProject(project.id)
-                onChange()
+                onDuplicate()
               }}
             >
               Duplicate
             </button>
             <button
+              role="menuitem"
               className="danger"
-              onClick={async () => {
+              onClick={() => {
                 setMenuOpen(false)
-                if (!window.confirm(`Delete “${project.name}”? This can't be undone.`)) return
-                await deleteProject(project.id)
-                onChange()
+                onDelete()
               }}
             >
               Delete
@@ -151,8 +230,9 @@ function ProjectCard({ project, onChange }: { project: ProjectRecord; onChange: 
 function formatDate(ts: number): string {
   const diff = Date.now() - ts
   const minute = 60_000
-  if (diff < minute) return 'just now'
-  if (diff < 60 * minute) return `${Math.floor(diff / minute)}m ago`
-  if (diff < 24 * 60 * minute) return `${Math.floor(diff / (60 * minute))}h ago`
-  return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+  if (diff < minute) return 'Just now'
+  if (diff < 60 * minute) return `${Math.floor(diff / minute)} min ago`
+  if (diff < 24 * 60 * minute) return `${Math.floor(diff / (60 * minute))} h ago`
+  if (diff < 48 * 60 * minute) return 'Yesterday'
+  return new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }

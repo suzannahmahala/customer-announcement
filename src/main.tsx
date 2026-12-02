@@ -5,6 +5,7 @@ import { Dashboard } from './pages/Dashboard'
 import { Editor } from './pages/Editor'
 import './styles/base.css'
 import './styles/editor.css'
+import './styles/dashboard.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

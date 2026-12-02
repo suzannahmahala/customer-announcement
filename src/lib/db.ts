@@ -65,6 +65,15 @@ export async function deleteProject(id: string): Promise<void> {
   await tx.done
 }
 
+/** Puts back a deleted announcement exactly as it was, with its logo (for Undo). */
+export async function restoreProject(project: ProjectRecord, logo: Blob | undefined): Promise<void> {
+  const db = await dbPromise
+  const tx = db.transaction(['projects', 'logos'], 'readwrite')
+  await tx.objectStore('projects').put(project)
+  if (logo) await tx.objectStore('logos').put(logo, project.id)
+  await tx.done
+}
+
 export async function duplicateProject(id: string): Promise<ProjectRecord | undefined> {
   const db = await dbPromise
   const source = await db.get('projects', id)
