@@ -95,8 +95,10 @@ export function Dashboard() {
             <button className="card new-card" onClick={create}>
               <span className="im">
                 <span className="new-inner">
-                  <Plus size={22} />
-                  New
+                  <span className="new-plus" aria-hidden>
+                    <Plus size={20} />
+                  </span>
+                  New announcement
                 </span>
               </span>
             </button>

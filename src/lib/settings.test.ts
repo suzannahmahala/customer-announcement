@@ -90,12 +90,16 @@ describe('migrateSettings', () => {
     expect([...migrateSettings({ captionText: 'x'.repeat(80) }).captionText]).toHaveLength(60)
   })
 
+  it('drops the caption size, now set from the length of the line', () => {
+    expect(migrateSettings({ captionSize: 'large', captionText: 'Welcome' })).not.toHaveProperty('captionSize')
+    expect(DEFAULT_SETTINGS).not.toHaveProperty('captionSize')
+  })
+
   it('starts new videos as the spec says', () => {
     expect(DEFAULT_SETTINGS).toMatchObject({
       animation: 'dragged',
       canvasUi: true,
       captionText: '',
-      captionSize: 'medium',
       captionPosition: 'below',
       logoSize: 1,
       animationParams: {},

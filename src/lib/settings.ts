@@ -11,7 +11,8 @@ function pick<T extends string>(value: unknown, allowed: readonly T[], fallback:
 /**
  * Turns whatever a video has saved into the current settings shape: fills anything missing
  * from the defaults, drops fields that are no longer used (including "× tldraw": the old end
- * frame, `endOn`, removed on 1 Dec 2026, and `tldrawCredit`, tried and removed on 2 Dec 2026),
+ * frame, `endOn`, removed on 1 Dec 2026, `tldrawCredit`, tried and removed on 2 Dec 2026, and
+ * `captionSize`, replaced on 2 Dec 2026 by a size that follows the caption's length),
  * and opens videos made with the earlier prototype's animations as Dragged in.
  */
 export function migrateSettings(raw: unknown): Settings {
@@ -26,7 +27,6 @@ export function migrateSettings(raw: unknown): Settings {
     theme: pick(r.theme, ['auto', 'light', 'dark'], DEFAULT_SETTINGS.theme),
     customerName: typeof r.customerName === 'string' ? r.customerName : DEFAULT_SETTINGS.customerName,
     captionText: typeof r.captionText === 'string' ? [...r.captionText].slice(0, CAPTION_MAX_LENGTH).join('') : DEFAULT_SETTINGS.captionText,
-    captionSize: pick(r.captionSize, ['small', 'medium', 'large'], DEFAULT_SETTINGS.captionSize),
     captionPosition: pick(r.captionPosition, ['below', 'above'], DEFAULT_SETTINGS.captionPosition),
     captionStyle: pick(r.captionStyle, ['plain', 'handwritten'], DEFAULT_SETTINGS.captionStyle),
     captionColor: pick(r.captionColor, ['ink', 'blue', 'violet', 'logo'], DEFAULT_SETTINGS.captionColor),

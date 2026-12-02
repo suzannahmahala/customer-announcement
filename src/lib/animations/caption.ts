@@ -1,10 +1,9 @@
 import { SANS_FONT } from '../assets'
-import { clamp, easeInOutCubic } from '../motion'
-import { LOOP, OUT_START, TEXT_FADE_OUT, type Caption, type Note, type Rect } from './kit'
+import { clamp, easeInOutCubic, type Vec } from '../motion'
+import { LOOP, OUT_START, sizeForLength, TEXT_FADE_OUT, type Caption, type Note, type Rect, type TextSizes } from './kit'
 import { landingMarks } from './common'
-import { measureNote, noteBounds, NOTE_SIZES, placeNote } from './note'
+import { arrowFromSide, measureNote, noteBounds, NOTE_SIZE, placeNote } from './note'
 
-export type CaptionSize = 'small' | 'medium' | 'large'
 export type CaptionMode = 'fade' | 'always'
 export type CaptionPosition = 'below' | 'above'
 /** Plain: a line of text in the sans. Handwritten: a tilted note in tldraw's handwriting with an arrow to the logo. */
@@ -12,8 +11,12 @@ export type CaptionStyle = 'plain' | 'handwritten'
 /** The handwritten note's colour: the canvas ink, tldraw blue or violet, or the logo's colour. */
 export type NoteColor = 'ink' | 'blue' | 'violet' | 'logo'
 
-/** Text height as a share of the frame's short side, as in the original prototype. */
-const CAPTION_SIZES: Record<CaptionSize, number> = { small: 0.034, medium: 0.046, large: 0.06 }
+/**
+ * Text height as a share of the frame's short side: a short line ("Welcome, Acme!") at the
+ * largest size, about 28 characters at the old medium, and from about 50 at the smallest.
+ * The range is the old small to large (2 Dec 2026: set from the line's length, not chosen).
+ */
+export const CAPTION_SIZE: TextSizes = { max: 0.06, min: 0.034, short: 0.5 }
 const FONT_WEIGHT = 500
 
 const FADE_IN = 0.5
@@ -24,37 +27,50 @@ export function captionFont(size: number) {
 
 type Measure = (text: string, fontSize: number) => number
 
-/** The caption's font size once shrunk, if needed, to fit 86% of the frame width. 0 for no text. */
-export function fitCaptionSize(W: number, H: number, text: string, size: CaptionSize, measure: Measure): number {
+/** The caption's font size for its length, then shrunk, if needed, to fit 86% of the frame width. 0 for no text. */
+export function fitCaptionSize(W: number, H: number, text: string, measure: Measure): number {
   const line = text.trim()
   if (!line) return 0
-  const fontSize = Math.min(W, H) * CAPTION_SIZES[size]
+  const S = Math.min(W, H)
+  const fontSize = sizeForLength(measure(line, S * CAPTION_SIZE.max), S, CAPTION_SIZE)
   const width = measure(line, fontSize)
   return width > W * 0.86 ? (fontSize * W * 0.86) / width : fontSize
 }
 
 /**
- * True when the caption has to shrink below the "small" size to fit this frame, which makes it
+ * True when the caption has to shrink below the smallest size to fit this frame, which makes it
  * hard to read on a phone. The editor warns about it rather than letting it pass silently.
  */
-export function captionTooSmall(W: number, H: number, text: string, size: CaptionSize, measure: Measure): boolean {
-  const fitted = fitCaptionSize(W, H, text, size, measure)
-  return fitted > 0 && fitted < Math.min(W, H) * CAPTION_SIZES.small - 0.5
+export function captionTooSmall(W: number, H: number, text: string, measure: Measure): boolean {
+  const fitted = fitCaptionSize(W, H, text, measure)
+  return fitted > 0 && fitted < Math.min(W, H) * CAPTION_SIZE.min - 0.5
 }
 
 /** Gap between a handwritten note and the logo, with room for the arrow: 0.1 S where there is room, never under 0.06 S. */
 const NOTE_GAP = 0.1
 const NOTE_MIN_GAP = 0.06
+/**
+ * The gap when the arrow has to run from over or under the line (no room beside it, as in
+ * tall formats): taller, so the arrow is long enough to read as one. 0.16 S where there is
+ * room, never under 0.11 S.
+ */
+const NOTE_GAP_OVER = 0.16
+const NOTE_MIN_GAP_OVER = 0.11
 
 export interface TextSpec {
   text: string
-  size: CaptionSize
   position: CaptionPosition
   style: CaptionStyle
   /** Colour of a handwritten note. */
   color: string
   /** The video's seed, so a handwritten note can balance the landing marks drawn opposite it. */
   seed?: number
+  /**
+   * Whether the landing marks (shown in the editor as celebration lines) are drawn. With a
+   * handwritten note they balance it from the opposite corner, so the logo stays in the middle
+   * of the frame; without them, the logo, arrow and note are centred together. On by default.
+   */
+  marks?: boolean
 }
 
 /** Text measurers for the plain caption and the handwritten note. */
@@ -84,23 +100,49 @@ export function layoutText(
   const S = Math.min(W, H)
   const line = spec.text.trim()
   const above = spec.position === 'above'
-  const plain = line && spec.style === 'plain' ? fitCaptionSize(W, H, line, spec.size, measures.plain) : 0
+  const plain = line && spec.style === 'plain' ? fitCaptionSize(W, H, line, measures.plain) : 0
   const plainGap = plain ? Math.max(plain * 1.2, S * 0.04) : 0
-  const hand = line && spec.style === 'handwritten' ? measureNote(W, H, line, spec.size, measures.hand) : null
+  const hand = line && spec.style === 'handwritten' ? measureNote(W, H, line, measures.hand) : null
 
   if (hand) {
     // How far from the frame's middle the note may reach: to 10% from the edge, and clear of
     // the toolbar strip. The same both ways, so above and below match.
     const reach = Math.min(H * 0.9, H - reserve) - H / 2
     const room = reach - art.h / 2 - hand.height
-    const gap = Math.max(S * NOTE_MIN_GAP, Math.min(S * NOTE_GAP, room))
-    const k = Math.max(0.1, Math.min(1, (2 * (reach - gap - hand.height)) / art.h))
-    const w = art.w * k
-    const h = art.h * k
-    const rect = { x: (W - w) / 2, y: (H - h) / 2, w, h }
+    const fit = (most: number, least: number) => {
+      const gap = Math.max(S * least, Math.min(S * most, room))
+      const k = Math.max(0.1, Math.min(1, (2 * (reach - gap - hand.height)) / art.h))
+      const w = art.w * k
+      const h = art.h * k
+      return { gap, w, h, rect: { x: (W - w) / 2, y: (H - h) / 2, w, h } }
+    }
+    let fitted = fit(NOTE_GAP, NOTE_MIN_GAP)
+    const fromSide = arrowFromSide(W, S, fitted.rect, hand.width)
+    if (!fromSide) fitted = fit(NOTE_GAP_OVER, NOTE_MIN_GAP_OVER)
+    const { gap, w, h, rect } = fitted
     const noteY = (height: number) => (above ? rect.y - gap - height / 2 : rect.y + h + gap + height / 2)
     const base = { W, S, logo: rect, position: spec.position, text: line, color: spec.color }
     let note = placeNote({ ...base, size: hand.size, width: hand.width, y: noteY(hand.height) })
+
+    // Without landing marks nothing balances the note, so the logo, arrow and note are centred
+    // together, as plain text and the logo are. They stay inside the frame and clear of the
+    // toolbar strips: centring only evens out the space either side.
+    if (spec.marks === false) {
+      const points = [...note.arrow, ...note.heads[0], ...note.heads[1]]
+      const box = noteBounds(note)
+      const left = Math.min(rect.x, box.x, ...points.map((p) => p.x))
+      const right = Math.max(rect.x + w, box.x + box.w, ...points.map((p) => p.x))
+      const top = Math.min(rect.y, box.y, ...points.map((p) => p.y))
+      const bottom = Math.max(rect.y + h, box.y + box.h, ...points.map((p) => p.y))
+      const dx = W / 2 - (left + right) / 2
+      const dy = H / 2 - (top + bottom) / 2
+      const move = (p: Vec) => ({ x: p.x + dx, y: p.y + dy })
+      return {
+        rect: { ...rect, x: rect.x + dx, y: rect.y + dy },
+        caption: null,
+        note: { ...note, x: note.x + dx, y: note.y + dy, arrow: note.arrow.map(move), heads: [note.heads[0].map(move), note.heads[1].map(move)] },
+      }
+    }
 
     // Balance: the gap after the end of the text should be no smaller than the gap before the
     // landing marks on the other side. A long line moves left (its arrow with it) until they
@@ -118,14 +160,15 @@ export function layoutText(
         let left = end - extra - width
         if (left < minLeft) {
           // Never larger than it was (a long line may already be below the minimum to fit the frame).
-          const k = Math.min(1, Math.max((S * NOTE_SIZES.small * 0.8) / size, (end - extra - minLeft) / width))
+          const k = Math.min(1, Math.max((S * NOTE_SIZE.min * 0.8) / size, (end - extra - minLeft) / width))
           size *= k
           width *= k
           left = end - extra - width
         }
         const balanced = placeNote({ ...base, size, width, y: noteY(hand.height * (size / hand.size)), left })
-        // Keep it only if the note is still on the same side, so the marks stay opposite it.
-        if (balanced.x > centre) note = balanced
+        // Keep it only if the note is still on the same side, so the marks stay opposite it, and
+        // an arrow that ran from beside the line still can (the gap was set for that arrow).
+        if (balanced.x > centre && (!fromSide || arrowFromSide(W, S, rect, width, left))) note = balanced
       }
     }
     return { rect, caption: null, note }

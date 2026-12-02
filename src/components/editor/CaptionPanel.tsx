@@ -7,9 +7,9 @@ import { ColourDots, Segmented } from '../choices'
 const COLOUR_NAMES: Record<NoteColor, string> = { ink: 'Black', blue: 'Blue', violet: 'Violet', logo: 'Logo colour' }
 
 /**
- * One optional line of text. Plain or handwritten ("Handwritten" is set in the handwriting so
- * the choice explains itself). Handwritten text gets colour dots: only colours that read on
- * the current canvas, each in its readable version.
+ * One optional line of text, above or below the logo. Plain or handwritten ("Handwritten" is
+ * set in the handwriting so the choice explains itself). Handwritten text gets colour dots:
+ * only colours that read on the current canvas, each in its readable version.
  */
 export function CaptionPanel({
   settings,
@@ -31,7 +31,7 @@ export function CaptionPanel({
   // The dot for the colour actually drawn (the logo's colour may match another dot, or not read here).
   const colour = effectiveNoteColor(settings.captionColor, theme, brandColors)
   return (
-    <section className="needs-logo" inert={disabled}>
+    <section className="needs-logo caption-panel" inert={disabled}>
       <h2 className="panel-title">
         <label htmlFor="caption-text">Caption</label>
       </h2>
@@ -46,6 +46,7 @@ export function CaptionPanel({
       <div className="caption-style">
         <Segmented
           label="Caption style"
+          stretch
           value={settings.captionStyle}
           onChange={(v) => onChange({ captionStyle: v })}
           options={[
@@ -64,6 +65,18 @@ export function CaptionPanel({
           />
         </div>
       )}
+      <div className="caption-position">
+        <Segmented
+          label="Caption position"
+          stretch
+          value={settings.captionPosition}
+          onChange={(v) => onChange({ captionPosition: v })}
+          options={[
+            { value: 'above', label: 'Above the logo' },
+            { value: 'below', label: 'Below the logo' },
+          ]}
+        />
+      </div>
       {tooSmallIn.length > 0 && <p className="notice">At {tooSmallIn.join(', ')} this line has to shrink to fit, so it may be hard to read on a phone. A shorter line will read better.</p>}
     </section>
   )

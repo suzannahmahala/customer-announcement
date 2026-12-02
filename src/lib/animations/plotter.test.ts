@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { polyline, type Polyline } from './kit'
-import { scribbleFromRuns } from './plotter'
+import { plotStyle, plotter, scribbleFromRuns } from './plotter'
 
 /**
  * Hatch runs as the hatching produces them: line by line across the whole logo, alternating
@@ -40,5 +40,17 @@ describe('Plotter, scribble style', () => {
     const runs = [polyline([{ x: 0, y: 0 }, { x: 40, y: 0 }]), polyline([{ x: 60, y: 0 }, { x: 100, y: 0 }])]
     const strokes = scribbleFromRuns(runs, () => 1, { S: 1000, spacing: 10, size: 6 })
     expect(strokes).toHaveLength(2)
+  })
+})
+
+describe('Drawn styles', () => {
+  it('offers two styles, Sketchy and Precise', () => {
+    const def = plotter.params.find((d) => d.key === 'style')
+    expect(def?.kind === 'select' ? def.options.map((o) => o.value) : []).toEqual(['sketchy', 'precise'])
+  })
+
+  it('draws a video saved with the old Scribble style as Sketchy, which now has its hatching', () => {
+    expect(plotStyle({ style: 'scribble' })).toBe('sketchy')
+    expect(plotStyle({ style: 'precise' })).toBe('precise')
   })
 })

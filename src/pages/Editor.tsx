@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { CaptionPanel } from '../components/editor/CaptionPanel'
 import { LogoPanel } from '../components/editor/LogoPanel'
+import { ExtrasPanel } from '../components/editor/ExtrasPanel'
+import { FrameControls } from '../components/editor/FrameControls'
 import { MoreSettings } from '../components/editor/MoreSettings'
+import { MotionOptions } from '../components/editor/MotionOptions'
 import { MotionPicker } from '../components/editor/MotionPicker'
 import { Stage } from '../components/editor/Stage'
 import { NEW_NAME, TopBar, type SaveState } from '../components/editor/TopBar'
@@ -15,7 +18,7 @@ import { ACCEPTED_TYPES, isAcceptedFile, lowContrastShare, prepareLogo, type Pre
 import { loadSampleLogo, SAMPLE_LOGOS } from '../lib/samples'
 import { resolveTheme, THEMES } from '../lib/theme'
 import { FORMATS, type ProjectRecord, type Settings } from '../lib/types'
-import { nameFromFile } from '../lib/ui'
+import { nameFromFile, ANIMATION_NAMES } from '../lib/ui'
 
 export function Editor() {
   const { id } = useParams<{ id: string }>()
@@ -116,13 +119,15 @@ export function Editor() {
         setLogo(prepared)
         setLogoName(file.name)
         setLogoVersion((v) => v + 1)
+        // Light or dark is picked again to suit the new logo (a white logo needs dark).
+        patch({ theme: 'auto' })
         // A new announcement takes its name from the first logo.
         setName((n) => (n === NEW_NAME || !n.trim() ? displayName ?? nameFromFile(file.name) : n))
       } catch (e) {
         setLogoError((e as Error).message)
       }
     },
-    [id],
+    [id, patch],
   )
 
   const applySample = useCallback(
@@ -155,7 +160,7 @@ export function Editor() {
   const warnings = logo ? logoWarnings(logo, settings) : []
   const tooSmallIn =
     settings.captionStyle === 'plain'
-      ? exportFormats.filter((f) => captionTooSmall(f.width, f.height, settings.captionText, settings.captionSize, measureCaption)).map((f) => f.ratio)
+      ? exportFormats.filter((f) => captionTooSmall(f.width, f.height, settings.captionText, measureCaption)).map((f) => f.ratio)
       : []
   const exportSupported = canExportVideo()
 
@@ -202,12 +207,26 @@ export function Editor() {
               e.target.value = ''
             }}
           />
-          <LogoPanel logo={logo} logoName={logoName} onChoose={() => fileInput.current?.click()} warnings={warnings} error={logoError} />
-          <MotionPicker settings={renderSettings} logo={logo} onChange={(animation) => patch({ animation })} />
+          <LogoPanel
+            logo={logo}
+            logoName={logoName}
+            onChoose={() => fileInput.current?.click()}
+            size={settings.logoSize}
+            onSize={(logoSize) => patch({ logoSize })}
+            warnings={warnings}
+            error={logoError}
+          />
+          <MotionPicker settings={renderSettings} logo={logo} onChange={(animation) => patch({ animation })}>
+            <MoreSettings label={`Settings for ${ANIMATION_NAMES[settings.animation]}`}>
+              <MotionOptions settings={settings} onChange={setSettings} videoName={name === NEW_NAME ? '' : name} />
+            </MoreSettings>
+          </MotionPicker>
           <CaptionPanel settings={settings} theme={theme} brandColors={logo?.brandColors ?? []} onChange={patch} tooSmallIn={tooSmallIn} disabled={!logo} />
-          <MoreSettings settings={settings} onChange={setSettings} resolvedTheme={theme} videoName={name === NEW_NAME ? '' : name} disabled={!logo} />
+          <ExtrasPanel settings={settings} onChange={setSettings} disabled={!logo} />
         </aside>
-        <Stage settings={renderSettings} logo={logo} onPatch={patch} onDropFile={applyLogo} onChooseFile={() => fileInput.current?.click()} onPickSample={applySample} />
+        <Stage settings={renderSettings} logo={logo} onPatch={patch} onDropFile={applyLogo} onChooseFile={() => fileInput.current?.click()} onPickSample={applySample}>
+          <FrameControls settings={settings} resolvedTheme={theme} onChange={setSettings} />
+        </Stage>
       </div>
 
     </div>

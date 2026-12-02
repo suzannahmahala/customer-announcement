@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { getAnimation, type AnimationId } from '../../lib/animations'
 import { buildEnv } from '../../lib/animations/env'
+import { logoSwell } from '../../lib/animations/frame'
 import { ensureAssets } from '../../lib/assets'
 import type { PreparedLogo } from '../../lib/logo'
 import { renderFrame } from '../../lib/render'
@@ -14,8 +15,9 @@ import { Pause, Play } from '../icons'
 const OUT_START = 1
 
 /**
- * The video on a tldraw-style canvas: the size switcher, the frame (labelled like a tldraw
- * frame), resize handles on the logo, playback, and, before there's a logo, the drop area.
+ * The video on a tldraw-style canvas: the size switcher with any controls for the frame's look
+ * (`children`) beside it, the frame (labelled like a tldraw frame), resize handles on the logo,
+ * playback, and, before there's a logo, the drop area.
  */
 export function Stage({
   settings,
@@ -24,7 +26,9 @@ export function Stage({
   onDropFile,
   onChooseFile,
   onPickSample,
+  children,
 }: {
+  children?: ReactNode
   settings: Settings
   logo: PreparedLogo | null
   onPatch: (p: Partial<Settings>) => void
@@ -168,6 +172,14 @@ export function Stage({
   }, [env, settings])
   const atRest = time < OUT_START || (settle !== null && time >= settle)
   const showHandles = Boolean(env) && (dragging || (hovering && (atRest || !playing)))
+  // The handles keep to the logo as it swells a little while resting.
+  const swell = settle !== null ? logoSwell(time, settle) : 1
+  const handles = env && {
+    x: env.rect.x + (env.rect.w * (1 - swell)) / 2,
+    y: env.rect.y + (env.rect.h * (1 - swell)) / 2,
+    w: env.rect.w * swell,
+    h: env.rect.h * swell,
+  }
 
   // Resizing by a corner handle: pause on the finished logo, then scale with the distance from its centre.
   const drag = useRef<{ cx: number; cy: number; dist: number; size: number } | null>(null)
@@ -202,6 +214,20 @@ export function Stage({
     setTime(t)
   }
 
+  // Any change to the video (a setting or a new logo) plays it again from the start, so its
+  // effect shows straight away. Not while resizing by a handle, which holds still at the start
+  // itself, and not for the sizes ticked to export, which don't change the video.
+  const videoKey = useMemo(() => JSON.stringify({ ...settings, formats: null }), [settings])
+  const shown = useRef({ key: videoKey, logo })
+  useEffect(() => {
+    const was = shown.current
+    shown.current = { key: videoKey, logo }
+    if ((was.key === videoKey && was.logo === logo) || drag.current) return
+    live.current.time = 0
+    setTime(0)
+    setPlaying(true)
+  }, [videoKey, logo])
+
   return (
     <main
       className="stage"
@@ -219,13 +245,16 @@ export function Stage({
         if (file) onDropFile(file)
       }}
     >
-      <div className="size-switch" role="radiogroup" aria-label="Preview size" onKeyDown={(e) => moveChoice(e, FORMATS.map((f) => f.id), format.id, (id) => onPatch({ previewFormat: id }))}>
-        {FORMATS.map((f) => (
-          <button key={f.id} role="radio" aria-checked={f.id === format.id} tabIndex={f.id === format.id ? 0 : -1} title={`${f.label} · ${f.use}`} onClick={() => onPatch({ previewFormat: f.id })}>
-            <RatioIcon w={f.width} h={f.height} />
-            {f.ratio}
-          </button>
-        ))}
+      <div className="stage-top">
+        <div className="size-switch" role="radiogroup" aria-label="Preview size" onKeyDown={(e) => moveChoice(e, FORMATS.map((f) => f.id), format.id, (id) => onPatch({ previewFormat: id }))}>
+          {FORMATS.map((f) => (
+            <button key={f.id} role="radio" aria-checked={f.id === format.id} tabIndex={f.id === format.id ? 0 : -1} title={`${f.label} · ${f.use}`} onClick={() => onPatch({ previewFormat: f.id })}>
+              <RatioIcon w={f.width} h={f.height} />
+              {f.ratio}
+            </button>
+          ))}
+        </div>
+        {children}
       </div>
 
       <div className="stage-area" ref={areaRef}>
@@ -241,8 +270,8 @@ export function Stage({
               onPointerLeave={() => setHovering(false)}
             >
               <canvas ref={canvasRef} style={{ width: cssW, height: cssH }} />
-              {env && showHandles && (
-                <div className="logo-handles" style={{ left: env.rect.x * scale, top: env.rect.y * scale, width: env.rect.w * scale, height: env.rect.h * scale }}>
+              {handles && showHandles && (
+                <div className="logo-handles" style={{ left: handles.x * scale, top: handles.y * scale, width: handles.w * scale, height: handles.h * scale }}>
                   {[0, 1, 2, 3].map((i) => (
                     <i key={i} onPointerDown={startResize} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} />
                   ))}

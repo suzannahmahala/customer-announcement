@@ -25,6 +25,8 @@
   --ink: #0d0d0d;
   --text: #404047;
   --muted: #8a8a93;
+  /* Explanations under settings: lighter than the labels, still 5:1 on white for small text. */
+  --hint: #6c6c75;
   --faint: #b9b9c0;
   --line: #e3e3e3;
   --fill: #f4f4f5;
@@ -245,40 +247,6 @@ a {
 .seg .hand {
   font-family: var(--hand);
   font-size: 14px;
-}
-
-/* ── S / M / L / XL and icon choices, as in tldraw's style panel ── */
-
-.sizes,
-.icon-choice {
-  display: inline-flex;
-  gap: 2px;
-}
-
-.sizes button,
-.icon-choice button {
-  min-width: 30px;
-  height: 28px;
-  padding: 0 6px;
-  border-radius: 5px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-  display: grid;
-  place-items: center;
-  transition: background 0.15s;
-}
-
-.sizes button:hover,
-.icon-choice button:hover {
-  background: var(--fill);
-  color: var(--ink);
-}
-
-.sizes button[aria-checked='true'],
-.icon-choice button[aria-checked='true'] {
-  background: var(--fill-2);
-  color: var(--ink);
 }
 
 /* ── Colour dots ── */

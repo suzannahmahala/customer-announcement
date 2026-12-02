@@ -11,8 +11,8 @@ interface Choice<T> {
 
 /**
  * A row of mutually exclusive buttons that works like a radio group: one tab stop, arrow keys
- * move the choice, Enter or Space and clicks pick. Styled by `variant`:
- * `seg` (Plain / Handwritten), `sizes` (S / M / L / XL), `dots` (colours), `icon-choice`.
+ * move the choice, Enter or Space and clicks pick. Styled by `variant`: `seg` (words or icons
+ * on a grey track) or `dots` (colours).
  */
 function RadioRow<T>({
   value,
@@ -27,7 +27,7 @@ function RadioRow<T>({
   choices: Choice<T>[]
   onChange: (v: T) => void
   label: string
-  variant: 'seg' | 'sizes' | 'dots' | 'icon-choice'
+  variant: 'seg' | 'dots'
   stretch?: boolean
   disabled?: boolean
 }) {
@@ -66,10 +66,13 @@ function RadioRow<T>({
   )
 }
 
-/** Two or three worded choices on a grey track; `stretch` fills the row. */
+/**
+ * Two to four choices on a grey track; `stretch` fills the row. A choice shown as an icon
+ * gives its spoken name as `title`.
+ */
 export function Segmented<T extends string>(props: {
   value: T | null
-  options: { value: T; label: ReactNode; className?: string }[]
+  options: { value: T; label: ReactNode; title?: string; className?: string }[]
   onChange: (v: T) => void
   label: string
   stretch?: boolean
@@ -79,14 +82,9 @@ export function Segmented<T extends string>(props: {
     <RadioRow
       {...props}
       variant="seg"
-      choices={props.options.map((o) => ({ value: o.value, content: o.label, className: o.className }))}
+      choices={props.options.map((o) => ({ value: o.value, content: o.label, label: o.title, className: o.className }))}
     />
   )
-}
-
-/** tldraw-style size buttons (S / M / L / XL). `value` may match none of them. */
-export function Sizes<T extends string>(props: { value: T | null; options: T[]; onChange: (v: T) => void; label: string; disabled?: boolean }) {
-  return <RadioRow {...props} variant="sizes" choices={props.options.map((o) => ({ value: o, content: o }))} />
 }
 
 /** Colour swatches, as in tldraw's style panel. */
@@ -103,16 +101,6 @@ export function ColourDots<T extends string>(props: {
       choices={props.options.map((o) => ({ value: o.value, label: o.label, content: <i style={{ background: o.color }} /> }))}
     />
   )
-}
-
-/** Icon buttons for a choice that reads best as a picture (directions). */
-export function IconChoice<T extends string>(props: {
-  value: T
-  options: { value: T; icon: ReactNode; label: string }[]
-  onChange: (v: T) => void
-  label: string
-}) {
-  return <RadioRow {...props} variant="icon-choice" choices={props.options.map((o) => ({ value: o.value, label: o.label, content: o.icon }))} />
 }
 
 /** An on/off switch, black when on, as on tldraw.dev. */

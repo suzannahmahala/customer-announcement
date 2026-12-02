@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { captionAlpha, captionTooSmall, layoutText, type CaptionPosition, type CaptionSize, type Measures } from './caption'
+import { FORMATS } from '../types'
+import { CAPTION_SIZE, captionAlpha, captionTooSmall, fitCaptionSize, layoutText, type CaptionPosition, type Measures } from './caption'
 import type { Rect } from './kit'
 
 /** Stand-in for canvas text measuring: every character is half the font size wide. */
@@ -10,8 +11,8 @@ const art = { x: 623, y: 428, w: 673, h: 224 }
 const measures: Measures = { plain: measure, hand: measure }
 
 /** The plain caption layout, as before "× tldraw" and handwritten notes. */
-function layoutWithCaption(W: number, H: number, art: Rect, text: string, size: CaptionSize, position: CaptionPosition, _m: unknown, reserve = 0) {
-  return layoutText(W, H, art, { text, size, position, style: 'plain', color: '#000' }, measures, reserve)
+function layoutWithCaption(W: number, H: number, art: Rect, text: string, position: CaptionPosition, _m: unknown, reserve = 0) {
+  return layoutText(W, H, art, { text, position, style: 'plain', color: '#000' }, measures, reserve)
 }
 
 describe('captionAlpha', () => {
@@ -47,25 +48,25 @@ describe('captionAlpha', () => {
 
 describe('layoutWithCaption', () => {
   it('puts text below the artwork', () => {
-    const { rect, caption } = layoutWithCaption(W, H, art, 'Replit builds on tldraw', 'medium', 'below', measure)
+    const { rect, caption } = layoutWithCaption(W, H, art, 'Replit builds on tldraw', 'below', measure)
     expect(caption).not.toBeNull()
     expect(caption!.y).toBeGreaterThanOrEqual(rect.y + rect.h)
   })
 
   it('puts text above the artwork', () => {
-    const { rect, caption } = layoutWithCaption(W, H, art, 'Replit builds on tldraw', 'medium', 'above', measure)
+    const { rect, caption } = layoutWithCaption(W, H, art, 'Replit builds on tldraw', 'above', measure)
     expect(caption!.y + caption!.size).toBeLessThanOrEqual(rect.y)
   })
 
   it('shrinks a long line to fit 86% of the frame width', () => {
     const text = 'x'.repeat(200)
-    const { caption } = layoutWithCaption(W, H, art, text, 'large', 'below', measure)
+    const { caption } = layoutWithCaption(W, H, art, text, 'below', measure)
     expect(measure(text, caption!.size)).toBeLessThanOrEqual(0.86 * W + 0.5)
   })
 
   it('keeps the logo and text within 80% of the frame height', () => {
     const tall = { x: 700, y: 140, w: 520, h: 800 }
-    const { rect, caption } = layoutWithCaption(W, H, tall, 'Replit builds on tldraw', 'large', 'below', measure)
+    const { rect, caption } = layoutWithCaption(W, H, tall, 'Replit builds on tldraw', 'below', measure)
     const gap = caption!.y - (rect.y + rect.h)
     expect(rect.h + gap + caption!.size).toBeLessThanOrEqual(0.8 * H + 0.5)
   })
@@ -73,33 +74,52 @@ describe('layoutWithCaption', () => {
   it('keeps the logo and text clear of a reserved strip at the top and bottom', () => {
     const tall = { x: 700, y: 140, w: 520, h: 800 }
     const reserve = 190
-    const { rect, caption } = layoutWithCaption(W, H, tall, 'Replit builds on tldraw', 'large', 'below', measure, reserve)
+    const { rect, caption } = layoutWithCaption(W, H, tall, 'Replit builds on tldraw', 'below', measure, reserve)
     expect(rect.y).toBeGreaterThanOrEqual(reserve - 0.5)
     expect(caption!.y + caption!.size).toBeLessThanOrEqual(H - reserve + 0.5)
   })
 
   it('leaves the artwork alone when there is no text', () => {
     for (const text of ['', '   ']) {
-      const { rect, caption } = layoutWithCaption(W, H, art, text, 'medium', 'below', measure)
+      const { rect, caption } = layoutWithCaption(W, H, art, text, 'below', measure)
       expect(caption).toBeNull()
       expect(rect).toEqual(art)
     }
   })
 })
 
-describe('captionTooSmall', () => {
-  it('flags a caption that has to shrink below the small size to fit', () => {
-    const long = 'Welcome to the team, Acme Corporation, we are delighted!!'
-    expect(captionTooSmall(1080, 1080, long, 'medium', measure)).toBe(true)
-    expect(captionTooSmall(1080, 1920, long, 'small', measure)).toBe(true)
+describe('caption size follows the length of the line', () => {
+  it('sets a short line at the largest size', () => {
+    expect(fitCaptionSize(1920, 1080, 'Welcome, Acme!', measure)).toBeCloseTo(1080 * CAPTION_SIZE.max, 5)
   })
 
-  it('does not flag a short caption, or a long one that still fits at the small size', () => {
-    expect(captionTooSmall(1080, 1080, 'Welcome, Acme!', 'medium', measure)).toBe(false)
-    expect(captionTooSmall(1920, 1080, 'Welcome to the team, Acme Corporation!', 'large', measure)).toBe(false)
+  it('sets each longer line smaller, down to the smallest size', () => {
+    const lines = ['Welcome, Acme!', 'Welcome to tldraw, Acme Corp', 'Welcome to the tldraw family, Acme Corporation', 'Welcome to the tldraw family, Acme Corporation, delighted!']
+    const sizes = lines.map((l) => fitCaptionSize(1920, 1080, l, measure))
+    for (let i = 1; i < sizes.length; i++) expect(sizes[i]).toBeLessThan(sizes[i - 1])
+    expect(sizes[sizes.length - 1]).toBeCloseTo(1080 * CAPTION_SIZE.min, 5)
+  })
+
+  it('gives a line the same size, relative to the frame, in every format it fits', () => {
+    const line = 'Welcome to tldraw, Acme Corp'
+    const shares = FORMATS.map((f) => fitCaptionSize(f.width, f.height, line, measure) / Math.min(f.width, f.height))
+    for (const s of shares) expect(s).toBeCloseTo(shares[0], 6)
+  })
+})
+
+describe('captionTooSmall', () => {
+  it('flags a caption that has to shrink below the smallest size to fit', () => {
+    const long = 'Welcome to the team, Acme Corporation, we are delighted!!'
+    expect(captionTooSmall(1080, 1080, long, measure)).toBe(true)
+    expect(captionTooSmall(1080, 1920, long, measure)).toBe(true)
+  })
+
+  it('does not flag a short caption, or a long one that fits at its own size', () => {
+    expect(captionTooSmall(1080, 1080, 'Welcome, Acme!', measure)).toBe(false)
+    expect(captionTooSmall(1920, 1080, 'Welcome to the team, Acme Corporation!', measure)).toBe(false)
   })
 
   it('does not flag an empty caption', () => {
-    expect(captionTooSmall(1080, 1080, '   ', 'large', measure)).toBe(false)
+    expect(captionTooSmall(1080, 1080, '   ', measure)).toBe(false)
   })
 })

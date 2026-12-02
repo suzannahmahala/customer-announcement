@@ -24,19 +24,18 @@ interface TextCase {
   label: string
   text: string
   position: Settings['captionPosition']
-  size: Settings['captionSize']
   style?: CaptionStyle
 }
 
 const TEXT_CASES: TextCase[] = [
-  { label: 'no text', text: '', position: 'below', size: 'medium' },
-  { label: 'text below', text: 'Replit builds on tldraw', position: 'below', size: 'medium' },
-  { label: 'text above', text: 'Replit builds on tldraw', position: 'above', size: 'medium' },
-  { label: 'long text', text: 'A much longer line of text that has to shrink to fit the frame, '.repeat(2).slice(0, 120), position: 'below', size: 'medium' },
-  { label: 'CJK and emoji', text: '百度 builds on tldraw 🎉', position: 'above', size: 'large' },
-  { label: 'handwritten above', text: 'Welcome!', position: 'above', size: 'medium', style: 'handwritten' },
-  { label: 'handwritten below', text: 'Welcome to tldraw, Replit!', position: 'below', size: 'large', style: 'handwritten' },
-  { label: 'long handwritten CJK above', text: '百度 builds on tldraw 🎉 and a much longer line to shrink', position: 'above', size: 'large', style: 'handwritten' },
+  { label: 'no text', text: '', position: 'below' },
+  { label: 'text below', text: 'Replit builds on tldraw', position: 'below' },
+  { label: 'text above', text: 'Replit builds on tldraw', position: 'above' },
+  { label: 'long text', text: 'A much longer line of text that has to shrink to fit the frame, '.repeat(2).slice(0, 120), position: 'below' },
+  { label: 'CJK and emoji', text: '百度 builds on tldraw 🎉', position: 'above' },
+  { label: 'handwritten above', text: 'Welcome!', position: 'above', style: 'handwritten' },
+  { label: 'handwritten below', text: 'Welcome to tldraw, Replit!', position: 'below', style: 'handwritten' },
+  { label: 'long handwritten CJK above', text: '百度 builds on tldraw 🎉 and a much longer line to shrink', position: 'above', style: 'handwritten' },
 ]
 
 interface Combo {
@@ -59,7 +58,6 @@ function combosFor(logoName: string): Combo[] {
         canvasUi,
         captionText: text.text,
         captionPosition: text.position,
-        captionSize: text.size,
         captionStyle: text.style ?? 'plain',
         customerName: logoName,
         ...extra,
@@ -73,8 +71,12 @@ function combosFor(logoName: string): Combo[] {
     // Biggest logo with large text, above and below, with the toolbar, in the widest and tallest formats.
     for (const [W, H] of [[1920, 1080], [1080, 1920]]) {
       for (const position of ['above', 'below'] as const) {
-        add(animation, true, { label: `large text ${position}`, text: 'Replit builds on tldraw', position, size: 'large' }, W, H, { logoSize: 1.3 }, ' 130%')
+        add(animation, true, { label: `large text ${position}`, text: 'Replit builds on tldraw', position }, W, H, { logoSize: 1.3 }, ' 130%')
       }
+    }
+    // Handwritten text without celebration lines: the logo and note are centred together.
+    for (const f of FORMATS) {
+      for (const text of [TEXT_CASES[5], TEXT_CASES[6]]) add(animation, true, text, f.width, f.height, { animationParams: { [animation]: { celebrate: 'off' } } }, ' no lines')
     }
     // Dark canvas with the toolbar.
     add(animation, true, TEXT_CASES[1], 1080, 1080, { theme: 'dark' }, ' dark')

@@ -102,7 +102,7 @@ describe('landingMarks', () => {
   function placed(W: number, H: number, aspect: number, position: CaptionPosition | null, ui = false): Env {
     const reserve = ui ? canvasUiLayout(W, H).reserve : 0
     const art = placeLogo(W, H, { width: aspect, height: 1 }, 1)
-    const out = layoutText(W, H, art, { text: position ? 'Welcome Replit!' : '', size: 'medium', position: position ?? 'below', style: 'handwritten', color: '#000' }, { plain: measure, hand: measure }, reserve)
+    const out = layoutText(W, H, art, { text: position ? 'Welcome Replit!' : '', position: position ?? 'below', style: 'handwritten', color: '#000' }, { plain: measure, hand: measure }, reserve)
     return { ...env(ui), W, H, S: Math.min(W, H), rect: out.rect, note: out.note }
   }
   const end = (m: { start: { x: number; y: number }; dir: { x: number; y: number }; len: number }) => ({ x: m.start.x + m.dir.x * m.len, y: m.start.y + m.dir.y * m.len })

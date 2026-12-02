@@ -1,5 +1,5 @@
 import type { AnimationId } from './animations'
-import type { CaptionPosition, CaptionSize, CaptionStyle, NoteColor } from './animations/caption'
+import type { CaptionPosition, CaptionStyle, NoteColor } from './animations/caption'
 import type { Params } from './animations/kit'
 
 export const LOOP_SECONDS = 8
@@ -20,9 +20,8 @@ export interface Settings {
   theme: CanvasTheme
   /** Shown on the customer’s cursor name tag. Empty means use the video name. */
   customerName: string
-  /** Optional line of text under or over the logo. Empty means none. */
+  /** Optional line of text under or over the logo. Empty means none. Its size follows its length. */
   captionText: string
-  captionSize: CaptionSize
   captionPosition: CaptionPosition
   /** Plain text, or a handwritten note with an arrow to the logo. */
   captionStyle: CaptionStyle
@@ -64,7 +63,6 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'auto',
   customerName: '',
   captionText: '',
-  captionSize: 'medium',
   captionPosition: 'below',
   captionStyle: 'plain',
   captionColor: 'blue',

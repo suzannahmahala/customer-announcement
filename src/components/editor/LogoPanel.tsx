@@ -1,23 +1,32 @@
 import { useEffect, useRef } from 'react'
 import type { PreparedLogo } from '../../lib/logo'
-import { isLightLogo } from '../../lib/ui'
+import { isLightLogo, LOGO_SIZES, logoSizePreset } from '../../lib/ui'
+import { Segmented } from '../choices'
 
-/** The logo itself (on a dark chip if it is light), with Replace, and any warnings about it. */
+/**
+ * The logo itself (on a dark chip if it is light), with Replace, its size in tldraw's own
+ * S / M / L / XL (the corner handles on the preview set any size in between), and any
+ * warnings about it.
+ */
 export function LogoPanel({
   logo,
   logoName,
   onChoose,
+  size,
+  onSize,
   warnings,
   error,
 }: {
   logo: PreparedLogo | null
   logoName: string | null
   onChoose: () => void
+  size: number
+  onSize: (size: number) => void
   warnings: string[]
   error: string | null
 }) {
   return (
-    <section>
+    <section className="logo-panel">
       <h2 className="panel-title">Logo</h2>
       <div className="logo-row">
         {logo ? (
@@ -31,6 +40,18 @@ export function LogoPanel({
           {logo ? 'Replace' : 'Upload'}
         </button>
       </div>
+      {logo && (
+        <div className="field logo-size">
+          <span className="field-label">Logo size</span>
+          <Segmented
+            label="Logo size"
+            stretch
+            value={logoSizePreset(size)}
+            onChange={(v) => onSize(LOGO_SIZES.find((s) => s.id === v)!.value)}
+            options={LOGO_SIZES.map((s) => ({ value: s.id, label: s.id }))}
+          />
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
       {warnings.map((w) => (
         <p key={w} className="notice">

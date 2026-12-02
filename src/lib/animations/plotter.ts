@@ -1,4 +1,4 @@
-import { clamp, easeInCubic, easeInOutCubic, easeInOutSine, easeOutCubic, progress, seededRandom, type Vec } from '../motion'
+import { clamp, easeInCubic, easeInOutCubic, easeInOutSine, progress, seededRandom, type Vec } from '../motion'
 import { densify, drawStroke, pointAlong, strokePath, wobble } from '../strokes'
 import { PALETTE } from '../theme'
 import { CELEBRATE_PARAM, tldrawCursor } from './common'
@@ -62,10 +62,10 @@ function drawPenHead(ctx: CanvasRenderingContext2D, env: Env, at: Vec, color: st
 
 // ── Sketchy style ──
 // The same outline-then-shading order as the plotter, drawn loosely by hand: outlines drift
-// and overshoot where they close, the shading zigzags from row to row without lifting the pen,
-// and every stroke has its own weight. The shading stays inside the logo's outline: its ends
-// land loosely around the edge and anything past the edge is cut off. Looseness 0 is nearly
-// precise.
+// and overshoot where they close, and every stroke has its own weight. The shading is the
+// scribble from tldraw's customer posts on X (below), cut off at the logo's outline so it
+// stays inside the drawn outline. Looseness 0 is nearly precise. (2 Dec 2026: the separate
+// Scribble style was merged into this one.)
 
 interface Stroke {
   points: Vec[]
@@ -88,15 +88,12 @@ function shapeClip(env: Env): Path2D {
 }
 
 function sketchStrokes(env: Env, p: Params): { strokes: Stroke[]; outlineLength: number } {
-  const key = `sketch:${p.spacing}:${p.angle}:${p.contour}:${p.cross}:${p.looseness}:${p.pen}`
+  const key = `sketch:${p.contour}:${p.looseness}:${p.pen}`
   return memo(env, key, () => {
     const S = env.S
     const L = Number(p.looseness)
     const base = S * Number(p.pen) * 0.01
     const rand = seededRandom(env.seed + 303)
-    const spacing = S * Number(p.spacing) * 0.01
-    const angle = (Number(p.angle) * Math.PI) / 180
-    const make = (points: Vec[], size: number, shading = false): Stroke => ({ points, length: polyline(points).length, size, shading })
 
     const outline: Stroke[] = []
     if (p.contour) {
@@ -107,57 +104,19 @@ function sketchStrokes(env: Env, p: Params): { strokes: Stroke[]; outlineLength:
         const closed = Math.hypot(first.x - last.x, first.y - last.y) < S * 0.01
         // Carry on past the start, as a hand closing a shape does.
         if (closed && L > 0) pts = [...pts, ...pts.slice(1, Math.max(2, Math.round(pts.length * (0.04 + 0.1 * L * rand()))))]
-        outline.push(make(wobble(pts, S * 0.005 * L, env.seed + i * 7), base * 1.5 * (0.85 + 0.3 * rand())))
+        const points = wobble(pts, S * 0.005 * L, env.seed + i * 7)
+        outline.push({ points, length: polyline(points).length, size: base * 1.5 * (0.85 + 0.3 * rand()), shading: false })
       })
     }
-
-    const shading: Stroke[] = []
-    const runs = [...hatchSegments(env, spacing, angle), ...(p.cross ? hatchSegments(env, spacing * 1.4, angle + Math.PI / 2) : [])]
-    let current: Vec[] | null = null
-    const finish = () => {
-      if (current && current.length > 1) {
-        const pts = wobble(densify(current, S * 0.008), S * 0.002 * L, env.seed + shading.length * 13)
-        shading.push(make(pts, base * 1.3 * (0.8 + 0.4 * rand()), true))
-      }
-      current = null
-    }
-    for (const run of runs) {
-      const a = run.points[0]
-      const b = run.points[run.points.length - 1]
-      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
-      const dir = { x: (b.x - a.x) / len, y: (b.y - a.y) / len }
-      const perp = { x: -dir.y, y: dir.x }
-      // Each end lands loosely around the edge: a little short of it, or a little past it,
-      // where the outline cuts it off.
-      const over = () => S * 0.008 * L * (rand() * 1.5 - 0.5)
-      const jit = () => spacing * 0.35 * L * (rand() - 0.5)
-      const o1 = over()
-      const o2 = over()
-      const j1 = jit()
-      const j2 = jit()
-      const start = { x: a.x - dir.x * o1 + perp.x * j1, y: a.y - dir.y * o1 + perp.y * j1 }
-      const end = { x: b.x + dir.x * o2 + perp.x * j2, y: b.y + dir.y * o2 + perp.y * j2 }
-      const prev: Vec | undefined = current ? (current as Vec[])[(current as Vec[]).length - 1] : undefined
-      // Keep the pen down across to the next row when it starts close by: a zigzag scribble.
-      // Never along the same row, which would draw across the gap between two letters.
-      const nextRow = prev ? Math.abs((start.x - prev.x) * perp.x + (start.y - prev.y) * perp.y) > spacing * 0.5 : false
-      if (current && prev && nextRow && Math.hypot(prev.x - start.x, prev.y - start.y) < spacing * 2.6) (current as Vec[]).push(start, end)
-      else {
-        finish()
-        current = [start, end]
-      }
-    }
-    finish()
-    return { strokes: [...outline, ...shading], outlineLength: outline.reduce((n, s) => n + s.length, 0) }
+    return { strokes: [...outline, ...scribbleStrokes(env, p)], outlineLength: outline.reduce((n, s) => n + s.length, 0) }
   })
 }
 
-// ── Scribble style ──
+// ── The sketch's scribbled shading ──
 // After tldraw's customer posts on X: each separate shape of the logo (each letter, each part
 // of a mark) is filled in turn, left to right, by a pen zigzagging back and forth in close,
 // parallel "\\" lines, so it reads as a dark, textured fill. The line ends run just past the
-// edge, as a pen's do. Then the real logo crossfades in. Unlike those posts, the toolbar shows
-// the draw tool while it scribbles, and there is no cursor.
+// edge, as a pen's do, and are cut off at the logo's outline.
 
 /**
  * Orders hatch runs shape by shape and joins them into strokes. `runs` come line by line
@@ -255,9 +214,13 @@ export function scribbleStrokes(env: Env, p: Params): Stroke[] {
   })
 }
 
+/** How much thinner each line gets towards its ends: the outline tapers like a pen stroke, the close shading barely. */
+const OUTLINE_THINNING = 0.6
+const SHADING_THINNING = 0.15
+
 /** Finished strokes are drawn from a shape made once; only the stroke being drawn is rebuilt each frame. */
-function drawSketch(ctx: CanvasRenderingContext2D, env: Env, p: Params, strokes: Stroke[], budget: number, color: string, clip = true, thinning = 0.6): Vec | null {
-  const shapes = memo(env, `sketchShapes:${p.style}:${p.spacing}:${p.angle}:${p.contour}:${p.cross}:${p.looseness}:${p.pen}`, () => [] as (Path2D | null)[])
+function drawSketch(ctx: CanvasRenderingContext2D, env: Env, p: Params, strokes: Stroke[], budget: number, color: string): Vec | null {
+  const shapes = memo(env, `sketchShapes:${p.contour}:${p.looseness}:${p.pen}`, () => [] as (Path2D | null)[])
   let remaining = budget
   let pen: Vec | null = null
   let clipped = false
@@ -266,7 +229,8 @@ function drawSketch(ctx: CanvasRenderingContext2D, env: Env, p: Params, strokes:
   for (let i = 0; i < strokes.length && remaining > 0; i++) {
     const s = strokes[i]
     // The shading comes after the outlines; from there on, cut everything off at the outline.
-    if (clip && s.shading && !clipped) {
+    const thinning = s.shading ? SHADING_THINNING : OUTLINE_THINNING
+    if (s.shading && !clipped) {
       ctx.clip(shapeClip(env), 'evenodd')
       clipped = true
     }
@@ -287,20 +251,20 @@ function drawSketch(ctx: CanvasRenderingContext2D, env: Env, p: Params, strokes:
   return pen
 }
 
-type PlotStyle = 'sketchy' | 'precise' | 'scribble'
+type PlotStyle = 'sketchy' | 'precise'
 
-function plotStyle(p: Params): PlotStyle {
-  return p.style === 'precise' || p.style === 'scribble' ? p.style : 'sketchy'
+/** The style to draw: Precise, or Sketchy for anything else (including videos saved with the old Scribble style). */
+export function plotStyle(p: Params): PlotStyle {
+  return p.style === 'precise' ? 'precise' : 'sketchy'
 }
 
 /**
  * "Plot time" sets the pen speed for the outline, as if the whole drawing ran at that speed.
  * The fill then runs `fillSpeed` times faster on average, eased in and out if chosen.
- * The scribble has no outline: it is all fill, about 2 s at the default settings, as on X.
  */
 function timing(env: Env, p: Params) {
   const style = plotStyle(p)
-  const sketch = style === 'sketchy' ? sketchStrokes(env, p) : style === 'scribble' ? { strokes: scribbleStrokes(env, p), outlineLength: 0 } : null
+  const sketch = style === 'sketchy' ? sketchStrokes(env, p) : null
   const { lines, outlineLength } = sketch ? { lines: [] as Polyline[], outlineLength: sketch.outlineLength } : plotPaths(env, p)
   const total = sketch ? sketch.strokes.reduce((n, s) => n + s.length, 0) : totalLength(lines)
   const resolveTime = p.resolve ? 0.5 : 0
@@ -320,10 +284,10 @@ export const plotter: LabVariant = {
   id: 'plotter',
   title: 'Plotter',
   description:
-    'The logo is drawn loosely by hand, outlines first, then scribbled shading inside them, before the crisp logo snaps in over the sketch. Also available: a precise pen-plotter style, and a scribble style after tldraw\'s current customer posts on X (each part of the logo is hatched in turn with close diagonal lines, then the real logo crossfades in). The paper feeds out to loop.',
+    'The logo is drawn loosely by hand, outlines first, then each part is scribbled in with close diagonal lines, as in tldraw\'s customer posts on X, before the real logo fades in over the sketch. Also available: a precise pen-plotter style. The paper feeds out to loop.',
   inspiration: 'Pen plotters and early computer art: Vera Molnár, Frieder Nake, AxiDraw drawings',
   params: [
-    { kind: 'select', key: 'style', label: 'Style', options: [{ value: 'sketchy', label: 'Sketchy' }, { value: 'precise', label: 'Precise (plotter)' }, { value: 'scribble', label: 'Scribble' }], default: 'sketchy' },
+    { kind: 'select', key: 'style', label: 'Style', options: [{ value: 'sketchy', label: 'Sketchy' }, { value: 'precise', label: 'Precise (plotter)' }], default: 'sketchy' },
     { kind: 'range', key: 'looseness', label: 'Looseness (sketchy)', min: 0, max: 1, step: 0.05, default: 0.6 },
     { kind: 'range', key: 'inLength', label: 'Plot time (s)', min: 2, max: 5.2, step: 0.1, default: 4 },
     { kind: 'range', key: 'fillSpeed', label: 'Fill speed (× outline)', min: 1, max: 3, step: 0.05, default: 1.75 },
@@ -339,9 +303,7 @@ export const plotter: LabVariant = {
     CELEBRATE_PARAM,
   ],
   settle(env, p) {
-    const { b, plotEnd } = timing(env, p)
-    // In the sketchy style the logo snaps in as soon as the drawing is done.
-    return plotStyle(p) === 'sketchy' && p.resolve ? plotEnd + 0.05 : b.inEnd
+    return timing(env, p).b.inEnd
   },
   ui(env, t, p) {
     const { b, plotEnd } = timing(env, p)
@@ -353,12 +315,7 @@ export const plotter: LabVariant = {
     const color = inkColor(env, p)
     const pen = env.S * Number(p.pen) * 0.01
     const resolveOn = Boolean(p.resolve)
-    const drawAll = (budget: number) =>
-      style === 'scribble'
-        ? drawSketch(ctx, env, p, sketch!.strokes, budget, color, false, 0.15)
-        : sketch
-          ? drawSketch(ctx, env, p, sketch.strokes, budget, color)
-          : drawPolylines(ctx, lines, budget, pen, color)
+    const drawAll = (budget: number) => (sketch ? drawSketch(ctx, env, p, sketch.strokes, budget, color) : drawPolylines(ctx, lines, budget, pen, color))
 
     const finished = (alphaPlot: number, alphaLogo: number) => {
       if (alphaPlot > 0) {
@@ -396,26 +353,12 @@ export const plotter: LabVariant = {
       if (p.travel && !sketch) drawTravel(ctx, env, lines, budget, color)
       const at = drawAll(budget)
       if (at) {
-        // The sketch has tldraw's cursor at the pen, the plotter its pen head; the scribble
-        // shows nothing, as in tldraw's posts.
+        // The sketch has tldraw's cursor at the pen, the plotter its pen head.
         if (style === 'sketchy') tldrawCursor(ctx, env, at)
-        else if (style === 'precise') drawPenHead(ctx, env, at, color)
+        else drawPenHead(ctx, env, at, color)
       }
-    } else if (style === 'sketchy' && resolveOn) {
-      // The pristine logo snaps in over the sketch, a touch large, and settles; the sketch's
-      // loose outline lingers round it for a moment, then fades.
-      const k = progress(t, plotEnd, b.inEnd)
-      ctx.save()
-      ctx.globalAlpha *= 1 - easeInCubic(clamp(k / 0.9))
-      drawAll(total)
-      ctx.restore()
-      const settle = clamp(k / 0.6)
-      const scale = settle >= 1 ? 1 : 1 + 0.05 * (1 - easeOutCubic(settle))
-      const r = env.rect
-      const cx = r.x + r.w / 2
-      const cy = r.y + r.h / 2
-      drawLogo(ctx, env, clamp(k / 0.08), { x: cx - (r.w * scale) / 2, y: cy - (r.h * scale) / 2, w: r.w * scale, h: r.h * scale })
     } else {
+      // The real logo fades in exactly over the drawing as the drawing fades out.
       const k = easeInOutCubic(progress(t, plotEnd, b.inEnd))
       finished(resolveOn ? 1 - k : 1, resolveOn ? k : 0)
     }

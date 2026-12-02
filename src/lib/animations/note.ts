@@ -3,16 +3,19 @@ import { contrastRatio, hexToRgb } from '../color'
 import { PALETTE, type Theme } from '../theme'
 import { clamp, easeInOutCubic, easeInOutSine, easeOutCubic, type Vec } from '../motion'
 import { densify, drawStroke } from '../strokes'
-import type { CaptionMode, CaptionPosition, CaptionSize, NoteColor } from './caption'
-import { LOOP, OUT_START, TEXT_FADE_OUT, type Note, type Rect } from './kit'
+import type { CaptionMode, CaptionPosition, NoteColor } from './caption'
+import { LOOP, OUT_START, sizeForLength, TEXT_FADE_OUT, type Note, type Rect, type TextSizes } from './kit'
 
 // A handwritten note on the canvas: a line in tldraw's handwriting font with a hand-drawn
 // arrow to the logo, as in the user's sketch (2 Dec 2026). Above, it sits up and to the right of the logo; below, down
 // and to the right. Where there is no room to the right (tall formats), it sits over or under
 // the logo and the arrow runs from its edge.
 
-/** Font size as a share of the frame's short side. A little larger than the plain caption: handwriting reads smaller. */
-export const NOTE_SIZES: Record<CaptionSize, number> = { small: 0.048, medium: 0.06, large: 0.075 }
+/**
+ * Font size as a share of the frame's short side, set from the line's length as for the plain
+ * caption (see CAPTION_SIZE). A little larger than the plain caption: handwriting reads smaller.
+ */
+export const NOTE_SIZE: TextSizes = { max: 0.075, min: 0.048, short: 0.6 }
 /** Tilt in radians. Level, as in the user's sketch; kept so a tilt can be tried again. */
 export const NOTE_ANGLE = 0
 /** Half the height of the text's box, as a share of the font size, with room for ascenders and descenders. */
@@ -94,10 +97,10 @@ export function noteBounds(n: Pick<Note, 'x' | 'y' | 'width' | 'size' | 'angle'>
   return { x: n.x - bw, y: n.y - bh, w: 2 * bw, h: 2 * bh }
 }
 
-/** The note's font size and text width, shrunk if needed to fit 86% of the frame width, and the height of its box. */
-export function measureNote(W: number, H: number, text: string, size: CaptionSize, measure: (text: string, fontSize: number) => number) {
+/** The note's font size for its length and its text width, shrunk if needed to fit 86% of the frame width, and the height of its box. */
+export function measureNote(W: number, H: number, text: string, measure: (text: string, fontSize: number) => number) {
   const S = Math.min(W, H)
-  let fontSize = S * NOTE_SIZES[size]
+  let fontSize = sizeForLength(measure(text, S * NOTE_SIZE.max), S, NOTE_SIZE)
   let width = measure(text, fontSize)
   if (width > W * 0.86) {
     fontSize = (fontSize * W * 0.86) / width
@@ -115,6 +118,26 @@ function curve(a: Vec, c: Vec, b: Vec, n: number): Vec[] {
     out.push({ x: u * u * a.x + 2 * u * t * c.x + t * t * b.x, y: u * u * a.y + 2 * u * t * c.y + t * t * b.y })
   }
   return out
+}
+
+/**
+ * Where the line starts across the frame: as given, or near the logo's right-hand end; then
+ * moved left as far as needed to stay inside the frame.
+ */
+function noteLeft(W: number, S: number, logo: Rect, width: number, left?: number) {
+  const margin = 0.06 * S
+  const wanted = left ?? Math.max(logo.x + logo.w / 2 + 0.06 * S, logo.x + 0.85 * logo.w)
+  return Math.max(margin, Math.min(wanted, W - margin - width))
+}
+
+/**
+ * True when the arrow can run from beside the start of the line round to the logo. Otherwise
+ * (the line is too wide to start clear of the logo, as in tall formats) it runs from over or
+ * under the line, and the layout leaves a taller gap for it.
+ */
+export function arrowFromSide(W: number, S: number, logo: Rect, width: number, left?: number): boolean {
+  // Half a pixel's leeway: the layout may place the line exactly at the limit.
+  return noteLeft(W, S, logo, width, left) - 0.14 * S >= logo.x + 0.15 * logo.w - 0.5
 }
 
 /**
@@ -136,12 +159,7 @@ export function placeNote(opts: {
 }): Note {
   const { W, S, logo, text, size, width, y, color } = opts
   const above = opts.position === 'above'
-  const margin = 0.06 * S
-
-  // Across: start near the logo's right-hand end, then move left as far as needed to stay
-  // inside the frame.
-  let left = opts.left ?? Math.max(logo.x + logo.w / 2 + 0.06 * S, logo.x + 0.85 * logo.w)
-  left = Math.max(margin, Math.min(left, W - margin - width))
+  const left = noteLeft(W, S, logo, width, opts.left)
   const x = left + width / 2
   const angle = NOTE_ANGLE
   const box = noteBounds({ x, y, width, size, angle })
@@ -155,20 +173,25 @@ export function placeNote(opts: {
   let start: Vec
   let end: Vec
   let ctrl: Vec
-  if (left - 0.14 * S >= lo) {
+  if (arrowFromSide(W, S, logo, width, opts.left)) {
     // From the start of the line: out sideways, then sweeping round to the logo, arriving a
     // little from the right, as a hand draws it.
     start = { x: left - 0.025 * S, y: y - (width / 2) * Math.sin(angle) }
     end = { x: land(left - 0.2 * S), y: tipY }
     ctrl = { x: Math.min(start.x, end.x + 0.04 * S), y: start.y }
   } else {
-    // No room beside the line: from under (or over) it, bowing to the left.
-    const sx = Math.max(left + 0.25 * width, lo + 0.05 * S)
+    // No room beside the line: from over (or under) its first part, out on a slant towards
+    // the logo and curving to meet it head-on. The layout leaves a taller gap for this.
+    const sx = Math.min(left + 0.85 * width, Math.max(left + 0.15 * width, lo + 0.09 * S))
     start = { x: sx, y: above ? box.y + box.h + 0.02 * S : box.y - 0.02 * S }
-    end = { x: land(sx - 0.05 * S), y: tipY }
-    ctrl = { x: (start.x + end.x) / 2 - 0.08 * S, y: (start.y + end.y) / 2 }
+    end = { x: land(sx - 0.09 * S), y: tipY }
+    ctrl = { x: end.x, y: (start.y + end.y) / 2 }
   }
   const arrow = curve(start, ctrl, end, 24)
+  // The head is never more than about a third of the shaft, so a short arrow still reads as one.
+  let shaft = 0
+  for (let i = 1; i < arrow.length; i++) shaft += Math.hypot(arrow[i].x - arrow[i - 1].x, arrow[i].y - arrow[i - 1].y)
+  const headLength = Math.min(0.05 * S, shaft * 0.36)
 
   // Arrowhead: two short strokes back from the tip, either side of the line's direction there.
   let dx = end.x - ctrl.x
@@ -183,7 +206,7 @@ export function placeNote(opts: {
     const c = Math.cos(turn)
     const s = Math.sin(turn)
     const d = { x: back.x * c - back.y * s, y: back.x * s + back.y * c }
-    return [end, { x: end.x + d.x * 0.05 * S, y: end.y + d.y * 0.05 * S }]
+    return [end, { x: end.x + d.x * headLength, y: end.y + d.y * headLength }]
   }
   return { text, size, x, y, width, angle, color, arrow, heads: [head(0.5), head(-0.5)] }
 }

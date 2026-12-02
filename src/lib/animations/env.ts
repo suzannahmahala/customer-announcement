@@ -30,7 +30,10 @@ export function buildEnv(W: number, H: number, settings: Settings, logo: Prepare
   if (!assets || !logo) return null
   if (!logoIds.has(logo)) logoIds.set(logo, nextLogoId++)
   const s = settings
-  const key = [W, H, logoIds.get(logo), s.logoSize, s.theme, s.canvasUi, s.captionText, s.captionSize, s.captionPosition, s.captionStyle, s.captionColor, s.customerName].join('|')
+  // Landing marks (the celebration lines) are on unless this animation has them off; with a
+  // handwritten note they decide where the logo sits.
+  const marks = s.animationParams[s.animation]?.celebrate !== 'off'
+  const key = [W, H, logoIds.get(logo), s.logoSize, s.theme, s.canvasUi, s.captionText, s.captionPosition, s.captionStyle, s.captionColor, s.customerName, marks].join('|')
   const hit = cache.get(key)
   if (hit) return hit
 
@@ -42,7 +45,7 @@ export function buildEnv(W: number, H: number, settings: Settings, logo: Prepare
     W,
     H,
     placeLogo(W, H, logo, s.logoSize),
-    { text: s.captionText, size: s.captionSize, position: s.captionPosition, style: s.captionStyle, color: noteColor(s.captionColor, theme, logo.brandColors), seed },
+    { text: s.captionText, position: s.captionPosition, style: s.captionStyle, color: noteColor(s.captionColor, theme, logo.brandColors), seed, marks },
     { plain: measureCaption, hand: measureWith(noteFont) },
     reserve,
   )

@@ -20,6 +20,28 @@ export interface Rect {
   h: number
 }
 
+/** A text style's sizes, as shares of the frame's short side S. */
+export interface TextSizes {
+  /** Font size for a short line. */
+  max: number
+  /** Font size for the longest lines. */
+  min: number
+  /** How wide a line may be at `max` before it starts to get smaller. */
+  short: number
+}
+
+/**
+ * Font size for a line of text that suits its length: a short line at the largest size, and
+ * longer lines smaller by the square root of how much longer they are (twice as long is about
+ * 70% of the size), never under the smallest. Long lines still come out wider than short ones,
+ * but not by as much as their length. `widthAtMax` is the line's width at the largest size.
+ */
+export function sizeForLength(widthAtMax: number, S: number, sizes: TextSizes): number {
+  const share = widthAtMax / S
+  const k = share <= sizes.short ? 1 : Math.sqrt(sizes.short / share)
+  return S * Math.max(sizes.min, sizes.max * k)
+}
+
 export type ParamValue = number | string | boolean
 
 export type ParamDef =

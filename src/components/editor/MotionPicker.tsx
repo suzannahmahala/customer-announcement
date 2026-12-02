@@ -1,4 +1,4 @@
-import { useMemo, useRef, type KeyboardEvent } from 'react'
+import { useMemo, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { ANIMATION_IDS, type AnimationId } from '../../lib/animations'
 import type { PreparedLogo } from '../../lib/logo'
 import type { Settings } from '../../lib/types'
@@ -13,9 +13,10 @@ const TILE_ZOOM = 1.18
 
 /**
  * The four animations as tiles, each playing the customer's own logo, so the choice is
- * visual. Works as a radio group: one tab stop, arrow keys move the choice.
+ * visual. Works as a radio group: one tab stop, arrow keys move the choice. The selected
+ * animation's own options (`children`) follow the tiles.
  */
-export function MotionPicker({ settings, logo, onChange }: { settings: Settings; logo: PreparedLogo | null; onChange: (id: AnimationId) => void }) {
+export function MotionPicker({ settings, logo, onChange, children }: { settings: Settings; logo: PreparedLogo | null; onChange: (id: AnimationId) => void; children?: ReactNode }) {
   const gridRef = useRef<HTMLDivElement>(null)
   const refs = useRef<(HTMLButtonElement | null)[]>([])
   const gridWidth = useWidth(gridRef)
@@ -78,6 +79,7 @@ export function MotionPicker({ settings, logo, onChange }: { settings: Settings;
           )
         })}
       </div>
+      {children}
     </section>
   )
 }

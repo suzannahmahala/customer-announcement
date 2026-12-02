@@ -261,6 +261,10 @@
   margin-top: 10px;
 }
 
+.caption-style .seg {
+  flex: 1;
+}
+
 .caption-colours {
   margin-top: 8px;
 }
@@ -268,8 +272,7 @@
 /* More settings */
 
 .more {
-  border-top: 1px solid var(--line);
-  padding-top: 4px;
+  margin-top: 6px;
 }
 
 .more-toggle {
@@ -296,51 +299,65 @@
   transform: rotate(180deg);
 }
 
-.more-body {
+/* Labelled settings: each label over a full-width control; a switch at the end of its label's row. */
+.fields {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 8px 0 4px;
+  gap: 14px;
 }
 
-.group h3 {
-  margin: 0 0 10px;
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field.inline {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.field-label {
   font-size: 12px;
   font-weight: 500;
-  letter-spacing: 0;
-  color: var(--muted);
-}
-
-.kv {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  align-items: center;
-  gap: 10px 12px;
-  font-size: 13px;
-}
-
-.kv > .k {
   color: var(--text);
 }
 
-.kv .seg {
-  display: flex;
+/* A line under a setting's name saying what it changes. */
+.field-hint {
+  margin: -2px 0 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--hint);
 }
 
-.kv .seg button {
-  flex: 1;
+/* A switch: its name on the left, the switch on the right, what it does underneath. */
+.switch-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 2px;
 }
 
-.reset {
-  align-self: flex-start;
-  font-size: 13px;
-  color: var(--muted);
-  padding: 4px 0;
+.switch-field .field-hint {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 
-.reset:hover {
-  color: var(--ink);
+.more-body {
+  padding: 6px 0 4px;
 }
+
+.logo-size {
+  margin-top: 12px;
+}
+
+.caption-position {
+  margin-top: 10px;
+}
+
 
 /* ── Stage ── */
 
@@ -356,15 +373,57 @@
   padding: 16px 32px 18px;
 }
 
-.size-switch {
-  justify-self: center;
+/*
+ * Above the preview, two floating bars like tldraw's own: the sizes on the left, the
+ * background on the right. They keep to the stage's edges, so they don't move when the size
+ * changes; in a narrow window they wrap, centred.
+ */
+.stage {
+  container-type: inline-size;
+}
+
+.stage-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+}
+
+@container (max-width: 560px) {
+  .stage-top {
+    justify-content: center;
+  }
+}
+
+.size-switch,
+.bar {
   display: inline-flex;
+  align-items: center;
   gap: 2px;
   background: #fff;
   border-radius: 9px;
   padding: 3px;
   box-shadow: var(--shadow-sm);
 }
+
+.appearance-bar .seg {
+  background: none;
+  padding: 0;
+  gap: 2px;
+}
+
+.appearance-bar .seg button {
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+
+.appearance-bar .seg button[aria-checked='true'] {
+  background: var(--fill-2);
+  box-shadow: none;
+}
+
 
 .size-switch button {
   height: 30px;
