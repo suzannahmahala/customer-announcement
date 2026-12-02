@@ -1,54 +1,44 @@
 import { describe, expect, it } from 'vitest'
-import { THEMES } from '../theme'
-import { defaults, type Env } from './kit'
-import { plotter, scribbleStrokes } from './plotter'
+import { polyline, type Polyline } from './kit'
+import { scribbleFromRuns } from './plotter'
 
-/** Just enough of an environment for the scribble path and timing, which don't draw. */
-function env(): Env {
-  return {
-    W: 1920,
-    H: 1080,
-    S: 1080,
-    logo: { width: 3, height: 1 } as Env['logo'],
-    rect: { x: 623, y: 428, w: 673, h: 224 },
-    theme: THEMES.light,
-    brand: '#ff3c00',
-    name: 'Replit',
-    seed: 1,
-    cache: new Map(),
+/**
+ * Hatch runs as the hatching produces them: line by line across the whole logo, alternating
+ * direction, so each line crosses both shapes. Shape A spans x 100 – 200, shape B 300 – 400.
+ */
+function runsAcrossTwoShapes(): Polyline[] {
+  const runs: Polyline[] = []
+  for (let i = 0; i < 6; i++) {
+    const y = i * 10
+    const a = [{ x: 100, y }, { x: 200, y }]
+    const b = [{ x: 300, y }, { x: 400, y }]
+    if (i % 2 === 0) runs.push(polyline(a), polyline(b))
+    else runs.push(polyline([b[1], b[0]]), polyline([a[1], a[0]]))
   }
+  return runs
 }
+const shapeOf = (p: { x: number }) => (p.x < 250 ? 1 : 2)
 
-describe('Plotter, scribble style (as on X)', () => {
-  const p = { ...defaults(plotter), style: 'scribble' }
-
-  it('scribbles across the whole logo from left to right, cut to its shape', () => {
-    const e = env()
-    const strokes = scribbleStrokes(e, p)
-    const first = strokes[0].points[0]
-    const last = strokes[strokes.length - 1].points.at(-1)!
-    expect(first.x).toBeLessThan(e.rect.x)
-    expect(last.x).toBeGreaterThan(e.rect.x + e.rect.w)
-    expect(strokes.every((s) => s.shading)).toBe(true)
-    // Each stroke picks up where the last one left off: one continuous line.
-    for (let i = 1; i < strokes.length; i++) expect(strokes[i].points[0]).toEqual(strokes[i - 1].points.at(-1))
+describe('Plotter, scribble style', () => {
+  it('fills one shape completely before moving to the next, left to right', () => {
+    const strokes = scribbleFromRuns(runsAcrossTwoShapes(), shapeOf, { S: 1000, spacing: 10, size: 6 })
+    const shapes = strokes.map((s) => shapeOf(s.points[0]))
+    expect(shapes).toEqual([...shapes].sort())
+    expect(shapes[0]).toBe(1)
+    for (const s of strokes) for (const q of s.points) expect(shapeOf(q)).toBe(shapeOf(s.points[0]))
   })
 
-  it('draws diagonal strokes that lean the same way, from the bottom up to the right', () => {
-    const e = env()
-    const pts = scribbleStrokes(e, p).flatMap((s) => s.points)
-    const top = pts.filter((q) => q.y < e.rect.y + e.rect.h * 0.1)
-    const bottom = pts.filter((q) => q.y > e.rect.y + e.rect.h * 0.9)
-    // The tops sit to the right of the bottoms: "/" strokes.
-    const avg = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length
-    expect(avg(top.map((q) => q.x))).toBeGreaterThan(avg(bottom.map((q) => q.x)) + e.rect.h * 0.2)
+  it('zigzags through each shape without lifting the pen', () => {
+    const strokes = scribbleFromRuns(runsAcrossTwoShapes(), shapeOf, { S: 1000, spacing: 10, size: 6 })
+    // One continuous stroke per shape.
+    expect(strokes).toHaveLength(2)
+    expect(strokes.every((s) => s.size === 6)).toBe(true)
   })
 
-  it('lets the real logo crossfade in after the scribble, and settles once it has', () => {
-    const e = env()
-    // The crossfade takes 0.5 s: the pen has stopped well before the logo has settled.
-    const settle = plotter.settle(e, p)
-    expect(plotter.ui!(e, settle - 0.6, p).tool).toBe('draw')
-    expect(plotter.ui!(e, settle - 0.3, p).tool).toBe('select')
+  it('lifts the pen between two runs on the same line', () => {
+    // A shape with a hole: each line has two runs in the same shape.
+    const runs = [polyline([{ x: 0, y: 0 }, { x: 40, y: 0 }]), polyline([{ x: 60, y: 0 }, { x: 100, y: 0 }])]
+    const strokes = scribbleFromRuns(runs, () => 1, { S: 1000, spacing: 10, size: 6 })
+    expect(strokes).toHaveLength(2)
   })
 })
