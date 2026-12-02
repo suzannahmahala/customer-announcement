@@ -184,36 +184,75 @@ export function noteState(mode: CaptionMode, t: number, settle: number, chars: n
   return { alpha: 0, write: 0, arrow: 0 }
 }
 
+/**
+ * How much lighter than the font's regular weight the note is drawn: an edge this share of the
+ * font size wide is pared off every letter (half of it each side of a stem). The bundled
+ * handwriting font comes only in regular and bold.
+ */
+const NOTE_THINNING = 0.022
+
+/** The note's text, drawn once and pared to the lighter weight, with its offset from the text's centre. */
+const textImages = new WeakMap<Note, { canvas: HTMLCanvasElement; dx: number; dy: number }>()
+function noteImage(note: Note) {
+  let img = textImages.get(note)
+  if (img) return img
+  const pad = Math.ceil(note.size * 0.5)
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.ceil(note.width + 2 * pad)
+  canvas.height = Math.ceil(note.size * 2)
+  const g = canvas.getContext('2d')!
+  g.font = noteFont(note.size)
+  g.textAlign = 'left'
+  g.textBaseline = 'middle'
+  g.fillStyle = note.color
+  g.fillText(note.text, pad, canvas.height / 2)
+  g.globalCompositeOperation = 'destination-out'
+  g.lineWidth = note.size * NOTE_THINNING
+  g.lineJoin = 'round'
+  g.strokeText(note.text, pad, canvas.height / 2)
+  img = { canvas, dx: -note.width / 2 - pad, dy: -canvas.height / 2 }
+  textImages.set(note, img)
+  return img
+}
+
+let revealCanvas: HTMLCanvasElement | null = null
+
 /** Draws the note as far as `state` says: the text revealed from the left with a soft edge, then the arrow. */
 export function drawNote(ctx: CanvasRenderingContext2D, note: Note, state: { alpha: number; write: number; arrow: number }, S: number) {
   if (state.alpha <= 0 || state.write <= 0) return
   ctx.save()
   ctx.globalAlpha *= state.alpha
 
+  const img = noteImage(note)
+  let source = img.canvas
+  if (state.write < 1) {
+    // Solid up to just behind the reveal point, fading to nothing at it. Masking the pixels
+    // (not colouring the text) also hides colour emoji until the writing reaches them.
+    revealCanvas ??= document.createElement('canvas')
+    const r = revealCanvas
+    if (r.width !== source.width || r.height !== source.height) {
+      r.width = source.width
+      r.height = source.height
+    }
+    const g = r.getContext('2d')!
+    g.globalCompositeOperation = 'source-over'
+    g.clearRect(0, 0, r.width, r.height)
+    g.drawImage(source, 0, 0)
+    const edge = note.size * 0.6
+    const x0 = -img.dx - note.width / 2
+    const reveal = x0 + state.write * (note.width + edge)
+    const mask = g.createLinearGradient(reveal - edge, 0, reveal, 0)
+    mask.addColorStop(0, 'rgba(0,0,0,1)')
+    mask.addColorStop(1, 'rgba(0,0,0,0)')
+    g.globalCompositeOperation = 'destination-in'
+    g.fillStyle = mask
+    g.fillRect(0, 0, r.width, r.height)
+    source = r
+  }
   ctx.save()
   ctx.translate(note.x, note.y)
   ctx.rotate(note.angle)
-  ctx.font = noteFont(note.size)
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'middle'
-  const x0 = -note.width / 2
-  const edge = note.size * 0.6
-  const reveal = x0 + state.write * (note.width + edge)
-  ctx.fillStyle = note.color
-  if (state.write < 1) {
-    // Nothing past the reveal point: a clip, because colour emoji ignore the fill colour.
-    ctx.beginPath()
-    ctx.rect(x0 - note.size, -note.size * 2, reveal - x0 + note.size, note.size * 4)
-    ctx.clip()
-    if (/^#[0-9a-f]{6}$/i.test(note.color)) {
-      // Solid up to just behind the reveal point, fading to nothing at it.
-      const g = ctx.createLinearGradient(reveal - edge, 0, reveal, 0)
-      g.addColorStop(0, note.color)
-      g.addColorStop(1, `${note.color}00`)
-      ctx.fillStyle = g
-    }
-  }
-  ctx.fillText(note.text, x0, 0)
+  ctx.drawImage(source, img.dx, img.dy)
   ctx.restore()
 
   if (state.arrow > 0) {

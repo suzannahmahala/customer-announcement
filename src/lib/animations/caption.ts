@@ -42,9 +42,9 @@ export function captionTooSmall(W: number, H: number, text: string, size: Captio
   return fitted > 0 && fitted < Math.min(W, H) * CAPTION_SIZES.small - 0.5
 }
 
-/** Gap between a handwritten note and the logo, with room for the arrow: 0.15 S where there is room, never under 0.08 S. */
-const NOTE_GAP = 0.15
-const NOTE_MIN_GAP = 0.08
+/** Gap between a handwritten note and the logo, with room for the arrow: 0.1 S where there is room, never under 0.06 S. */
+const NOTE_GAP = 0.1
+const NOTE_MIN_GAP = 0.06
 
 export interface TextSpec {
   text: string

@@ -162,25 +162,31 @@ describe('landingMarks', () => {
 
 describe('cornerMarkState', () => {
   it('shows the marks in full at the loop point', () => {
-    expect(cornerMarkState(0, 4)).toEqual({ head: 1, tail: 0, alpha: 1 })
+    for (const i of [0, 1, 2]) expect(cornerMarkState(0, 4, i)).toEqual({ head: 1, tail: 0, alpha: 1 })
   })
 
   it('fades them out with the text as the logo leaves, and hides them while it is away', () => {
-    const a = cornerMarkState(1.15, 4)!.alpha
+    const a = cornerMarkState(1.15, 4, 0)!.alpha
     expect(a).toBeGreaterThan(0)
     expect(a).toBeLessThan(1)
-    expect(cornerMarkState(2, 4)).toBeNull()
+    expect(cornerMarkState(2, 4, 0)).toBeNull()
   })
 
-  it('draws them out as the logo lands, then keeps them', () => {
-    const growing = cornerMarkState(4.03, 4)!
-    expect(growing.head).toBeGreaterThan(0)
-    expect(growing.head).toBeLessThan(1)
-    expect(growing.tail).toBe(0)
-    expect(cornerMarkState(6, 4)).toEqual({ head: 1, tail: 0, alpha: 1 })
+  it('draws the three marks one after another, as three quick strokes', () => {
+    const heads = (t: number) => [0, 1, 2].map((i) => cornerMarkState(t, 4, i)?.head ?? 0)
+    // The first is under way before the second starts, and the second before the third.
+    const [a, b, c] = heads(4.05)
+    expect(a).toBeGreaterThan(0)
+    expect(b).toBe(0)
+    expect(c).toBe(0)
+    const [, b2, c2] = heads(4.14)
+    expect(b2).toBeGreaterThan(0)
+    expect(c2).toBe(0)
+    expect(heads(4.6)).toEqual([1, 1, 1])
+    expect(cornerMarkState(6, 4, 2)).toEqual({ head: 1, tail: 0, alpha: 1 })
   })
 
-  it('has finished drawing before the loop ends for the latest possible landing', () => {
-    expect(cornerMarkState(7.99, 7.2)).toEqual({ head: 1, tail: 0, alpha: 1 })
+  it('has finished drawing all three before the loop ends for the latest possible start', () => {
+    for (const i of [0, 1, 2]) expect(cornerMarkState(7.99, 7.55, i)).toEqual({ head: 1, tail: 0, alpha: 1 })
   })
 })

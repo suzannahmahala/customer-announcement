@@ -109,7 +109,7 @@ const MARK_CLEARANCE = 0.08
 /** How long each mark is at full stretch, as a share of the frame's short side. */
 const MARK_LENGTH = 0.07
 /** The single set opposite a note: closer to the logo's corner, and longer. */
-const CORNER_CLEARANCE = 0.05
+const CORNER_CLEARANCE = 0.035
 const CORNER_LENGTH = 0.1
 const MARK_GROW = 0.18
 const MARK_TOTAL = 0.6
@@ -140,13 +140,19 @@ export function landingMarkState(t: number, at: number): { head: number; tail: n
   return { head, tail }
 }
 
+/** The single set of marks: three quick strokes, each starting this long after the one before. */
+const CORNER_STAGGER = 0.09
+const CORNER_GROW = 0.16
+
 /**
- * The single set of marks beside a handwritten note: drawn out as the logo lands, then kept,
- * and faded out with the text as the logo starts to leave, so it is all there at the loop
- * point. Null while the logo is away.
+ * The single set of marks beside a handwritten note, mark `index` (0 – 2): drawn out one after
+ * another once the note is done, then kept, and faded out with the text as the logo starts to
+ * leave, so they are all there at the loop point. Null while the logo is away.
  */
-export function cornerMarkState(t: number, at: number): { head: number; tail: number; alpha: number } | null {
-  if (t >= at) return { head: easeOutExpo(clamp((t - at) / MARK_GROW)), tail: 0, alpha: 1 }
+export function cornerMarkState(t: number, at: number, index = 0): { head: number; tail: number; alpha: number } | null {
+  const from = at + index * CORNER_STAGGER
+  if (t >= from) return { head: easeOutExpo(clamp((t - from) / CORNER_GROW)), tail: 0, alpha: 1 }
+  if (t >= at) return { head: 0, tail: 0, alpha: 1 }
   if (t < OUT_START) return { head: 1, tail: 0, alpha: 1 }
   if (t < OUT_START + TEXT_FADE_OUT) return { head: 1, tail: 0, alpha: 1 - easeInOutCubic((t - OUT_START) / TEXT_FADE_OUT) }
   return null
@@ -221,12 +227,15 @@ export function landingMarks(env: Pick<Env, 'W' | 'H' | 'S' | 'rect' | 'seed' | 
 }
 
 export function drawLandingMarks(ctx: CanvasRenderingContext2D, env: Env, t: number, at: number, mode: string) {
-  const state: { head: number; tail: number; alpha?: number } | null = env.note ? cornerMarkState(t, at) : landingMarkState(t, at)
-  if (!state || mode === 'off') return
+  if (mode === 'off') return
+  const burst = env.note ? null : landingMarkState(t, at)
+  if (!env.note && !burst) return
   const width = env.S * 0.0075
-  ctx.save()
-  ctx.globalAlpha *= state.alpha ?? 1
-  for (const m of landingMarks(env)) {
+  const marks = landingMarks(env)
+  for (let i = 0; i < marks.length; i++) {
+    const m = marks[i]
+    const state: { head: number; tail: number; alpha?: number } | null = env.note ? cornerMarkState(t, at, i) : burst
+    if (!state) continue
     const from = state.tail * m.len
     const to = state.head * m.len
     // Gone once it is shorter than it is wide: the slow end of the ease would otherwise leave
@@ -241,7 +250,9 @@ export function drawLandingMarks(ctx: CanvasRenderingContext2D, env: Env, t: num
       const off = m.bend * m.len * 4 * u * (1 - u)
       pts.push({ x: m.start.x + m.dir.x * d + perp.x * off, y: m.start.y + m.dir.y * d + perp.y * off })
     }
+    ctx.save()
+    ctx.globalAlpha *= state.alpha ?? 1
     drawStroke(ctx, pts, { size: width, color: mode === 'logo' ? env.brand : m.color, thinning: 0.3 })
+    ctx.restore()
   }
-  ctx.restore()
 }
