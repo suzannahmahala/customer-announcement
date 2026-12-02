@@ -1,0 +1,7 @@
+# Local material that the build doesn't need
+research/
+.superpowers/
+.playwright-mcp/
+# Never upload local secrets or the project link
+.env*
+.vercel/

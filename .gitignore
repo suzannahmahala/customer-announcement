@@ -3,3 +3,11 @@ dist
 *.local
 .DS_Store
 *.tsbuildinfo
+
+# Local research material (recordings, board snapshots, old code copies), kept out of the public repo
+research/
+.vercel
+.env*
+
+# Output of the Playwright browser tool (logs, screenshots, downloads)
+.playwright-mcp/
