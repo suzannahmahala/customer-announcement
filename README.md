@@ -40,7 +40,7 @@ Every loop holds the finished logo across the loop point: the animation starts l
 - **Dragged in** (`src/lib/animations/dragged.ts`): a cursor with the customer's name deletes the logo, then drags it back in from the edge until it snaps into place.
 - **Highlighter reveal** (`highlighter.ts`): the eraser takes the logo away and highlighter strokes uncover it again, then the highlight fades.
 - **Zoom** (`zoom.ts`): the camera pulls back to show a whole canvas of frames and shapes, then zooms back in.
-- **Plotter** (`plotter.ts`): the logo is drawn loosely by hand, wobbly outlines first, then scribbled shading that runs past the edges, before the crisp logo snaps in over the sketch. A precise pen-plotter style is also available. The paper feeds out to loop.
+- **Plotter** (`plotter.ts`): the logo is drawn loosely by hand, wobbly outlines first, then scribbled shading inside them, before the crisp logo snaps in over the sketch. A precise pen-plotter style is also available. The paper feeds out to loop.
 
 When the logo lands, a quick burst of hand-drawn marks in tldraw's colours celebrates it (`common.ts`; "Landing marks" turns it off). In the lab, the toolbar's active tool follows each animation (select, eraser, highlighter, hand, draw) and Dragged in deletes the logo with the action bar's delete button; the prototype keeps the select tool for now.
 

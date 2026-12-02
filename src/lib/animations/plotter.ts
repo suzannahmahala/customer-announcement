@@ -62,13 +62,29 @@ function drawPenHead(ctx: CanvasRenderingContext2D, env: Env, at: Vec, color: st
 
 // ── Sketchy style ──
 // The same outline-then-shading order as the plotter, drawn loosely by hand: outlines drift
-// and overshoot where they close, the shading zigzags from row to row without lifting the pen
-// and runs past the edges, and every stroke has its own weight. Looseness 0 is nearly precise.
+// and overshoot where they close, the shading zigzags from row to row without lifting the pen,
+// and every stroke has its own weight. The shading stays inside the logo's outline: its ends
+// land loosely around the edge and anything past the edge is cut off. Looseness 0 is nearly
+// precise.
 
 interface Stroke {
   points: Vec[]
   length: number
   size: number
+  /** Shading, which is cut off at the logo's outline. */
+  shading: boolean
+}
+
+/** The logo's shape as a path, to cut the shading off at its outline. */
+function shapeClip(env: Env): Path2D {
+  return memo(env, 'sketchClip', () => {
+    const path = new Path2D()
+    for (const c of contours(env)) {
+      c.points.forEach((pt, i) => (i === 0 ? path.moveTo(pt.x, pt.y) : path.lineTo(pt.x, pt.y)))
+      path.closePath()
+    }
+    return path
+  })
 }
 
 function sketchStrokes(env: Env, p: Params): { strokes: Stroke[]; outlineLength: number } {
@@ -80,7 +96,7 @@ function sketchStrokes(env: Env, p: Params): { strokes: Stroke[]; outlineLength:
     const rand = seededRandom(env.seed + 303)
     const spacing = S * Number(p.spacing) * 0.01
     const angle = (Number(p.angle) * Math.PI) / 180
-    const make = (points: Vec[], size: number): Stroke => ({ points, length: polyline(points).length, size })
+    const make = (points: Vec[], size: number, shading = false): Stroke => ({ points, length: polyline(points).length, size, shading })
 
     const outline: Stroke[] = []
     if (p.contour) {
@@ -101,7 +117,7 @@ function sketchStrokes(env: Env, p: Params): { strokes: Stroke[]; outlineLength:
     const finish = () => {
       if (current && current.length > 1) {
         const pts = wobble(densify(current, S * 0.008), S * 0.002 * L, env.seed + shading.length * 13)
-        shading.push(make(pts, base * 1.3 * (0.8 + 0.4 * rand())))
+        shading.push(make(pts, base * 1.3 * (0.8 + 0.4 * rand()), true))
       }
       current = null
     }
@@ -111,7 +127,9 @@ function sketchStrokes(env: Env, p: Params): { strokes: Stroke[]; outlineLength:
       const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
       const dir = { x: (b.x - a.x) / len, y: (b.y - a.y) / len }
       const perp = { x: -dir.y, y: dir.x }
-      const over = () => S * 0.012 * L * (0.3 + 0.7 * rand())
+      // Each end lands loosely around the edge: a little short of it, or a little past it,
+      // where the outline cuts it off.
+      const over = () => S * 0.008 * L * (rand() * 1.5 - 0.5)
       const jit = () => spacing * 0.35 * L * (rand() - 0.5)
       const o1 = over()
       const o2 = over()
@@ -121,7 +139,9 @@ function sketchStrokes(env: Env, p: Params): { strokes: Stroke[]; outlineLength:
       const end = { x: b.x + dir.x * o2 + perp.x * j2, y: b.y + dir.y * o2 + perp.y * j2 }
       const prev: Vec | undefined = current ? (current as Vec[])[(current as Vec[]).length - 1] : undefined
       // Keep the pen down across to the next row when it starts close by: a zigzag scribble.
-      if (current && prev && Math.hypot(prev.x - start.x, prev.y - start.y) < spacing * 2.6) (current as Vec[]).push(start, end)
+      // Never along the same row, which would draw across the gap between two letters.
+      const nextRow = prev ? Math.abs((start.x - prev.x) * perp.x + (start.y - prev.y) * perp.y) > spacing * 0.5 : false
+      if (current && prev && nextRow && Math.hypot(prev.x - start.x, prev.y - start.y) < spacing * 2.6) (current as Vec[]).push(start, end)
       else {
         finish()
         current = [start, end]
@@ -137,10 +157,16 @@ function drawSketch(ctx: CanvasRenderingContext2D, env: Env, p: Params, strokes:
   const shapes = memo(env, `sketchShapes:${p.spacing}:${p.angle}:${p.contour}:${p.cross}:${p.looseness}:${p.pen}`, () => [] as (Path2D | null)[])
   let remaining = budget
   let pen: Vec | null = null
+  let clipped = false
   ctx.save()
   ctx.fillStyle = color
   for (let i = 0; i < strokes.length && remaining > 0; i++) {
     const s = strokes[i]
+    // The shading comes after the outlines; from there on, cut everything off at the outline.
+    if (s.shading && !clipped) {
+      ctx.clip(shapeClip(env), 'evenodd')
+      clipped = true
+    }
     if (remaining >= s.length) {
       if (shapes[i] === undefined) shapes[i] = strokePath(s.points, s.size, 0.6)
       const shape = shapes[i]
@@ -187,7 +213,7 @@ export const plotter: LabVariant = {
   id: 'plotter',
   title: 'Plotter',
   description:
-    'The logo is drawn loosely by hand, outlines first, then scribbled shading that runs past the edges, before the crisp logo snaps in over the sketch. A precise pen-plotter style is also available. The paper feeds out to loop.',
+    'The logo is drawn loosely by hand, outlines first, then scribbled shading inside them, before the crisp logo snaps in over the sketch. A precise pen-plotter style is also available. The paper feeds out to loop.',
   inspiration: 'Pen plotters and early computer art: Vera Molnár, Frieder Nake, AxiDraw drawings',
   params: [
     { kind: 'select', key: 'style', label: 'Style', options: [{ value: 'sketchy', label: 'Sketchy' }, { value: 'precise', label: 'Precise (plotter)' }], default: 'sketchy' },
@@ -262,8 +288,8 @@ export const plotter: LabVariant = {
         else drawPenHead(ctx, env, at, color)
       }
     } else if (sketch && resolveOn) {
-      // The pristine logo snaps in over the sketch, a touch large, and settles; the loose marks
-      // that run past its edges linger for a moment, then fade.
+      // The pristine logo snaps in over the sketch, a touch large, and settles; the sketch's
+      // loose outline lingers round it for a moment, then fades.
       const k = progress(t, plotEnd, b.inEnd)
       ctx.save()
       ctx.globalAlpha *= 1 - easeInCubic(clamp(k / 0.9))
