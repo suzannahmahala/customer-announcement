@@ -10,7 +10,7 @@ import { LOOP, OUT_START, TEXT_FADE_OUT, type Note, type Rect } from './kit'
 // the logo and the arrow runs from its edge.
 
 /** Font size as a share of the frame's short side. Larger than the plain caption: handwriting reads smaller. */
-export const NOTE_SIZES: Record<CaptionSize, number> = { small: 0.05, medium: 0.065, large: 0.08 }
+export const NOTE_SIZES: Record<CaptionSize, number> = { small: 0.06, medium: 0.08, large: 0.1 }
 /** Tilt in radians (about 3°), rising to the right. */
 export const NOTE_ANGLE = -0.05
 /** Half the height of the text's box, as a share of the font size, with room for ascenders and descenders. */
@@ -76,18 +76,24 @@ export function placeNote(opts: {
   const avoid = !above && credit ? credit : null
   const margin = 0.06 * S
 
-  // Across: start a little right of the logo's centre (and well clear of "× tldraw" below),
+  // Across: start over the right-hand part of the logo (and well clear of "× tldraw" below),
   // then move left as far as needed to stay inside the frame.
-  let left = logo.x + logo.w / 2 + 0.06 * S
-  if (avoid) left = Math.max(left, avoid.x + avoid.w + 0.16 * S)
+  let left = Math.max(logo.x + logo.w / 2 + 0.06 * S, logo.x + 0.65 * logo.w)
+  if (avoid) left = Math.max(left, avoid.x + avoid.w + 0.24 * S)
   left = Math.max(margin, Math.min(left, W - margin - width))
   const x = left + width / 2
   const angle = NOTE_ANGLE
   const box = noteBounds({ x, y, width, size, angle })
 
-  // Where the arrow may land on the logo: away from its corners, and right of "× tldraw".
+  // Where the arrow may land on the logo: away from its corners, and well right of "× tldraw",
+  // so it doesn't look as if it points at that instead.
+  // On a narrow logo that isn't possible, so it lands at the logo's right edge, never closer
+  // than 0.04 S to "× tldraw".
   let lo = logo.x + 0.15 * logo.w
-  if (avoid) lo = Math.max(lo, avoid.x + avoid.w + 0.04 * S)
+  if (avoid) {
+    const clear = avoid.x + avoid.w
+    lo = Math.max(lo, clear + 0.04 * S, Math.min(clear + 0.1 * S, logo.x + logo.w))
+  }
   const hi = Math.max(lo, logo.x + 0.85 * logo.w)
   const land = (v: number) => Math.min(hi, Math.max(lo, v))
   const tipY = above ? logo.y - 0.025 * S : logo.y + logo.h + 0.025 * S
@@ -95,17 +101,19 @@ export function placeNote(opts: {
   let start: Vec
   let end: Vec
   let ctrl: Vec
-  if (left - 0.1 * S >= lo) {
-    // From the start of the line: out sideways, then round to the logo.
+  if (left - 0.14 * S >= lo) {
+    // From the start of the line: out sideways, then sweeping round to the logo, arriving a
+    // little from the right, as a hand draws it.
     start = { x: left - 0.025 * S, y: y - (width / 2) * Math.sin(angle) }
-    end = { x: land(left - 0.12 * S), y: tipY }
-    ctrl = { x: end.x, y: start.y }
+    end = { x: land(left - 0.2 * S), y: tipY }
+    ctrl = { x: Math.min(start.x, end.x + 0.04 * S), y: start.y }
   } else {
-    // No room beside the line: from under (or over) it, bowing to the left.
+    // No room beside the line: from under (or over) it, bowing to the left, or to the right
+    // when it has to keep clear of "× tldraw" on its left.
     const sx = Math.max(left + 0.25 * width, lo + 0.05 * S)
     start = { x: sx, y: above ? box.y + box.h + 0.02 * S : box.y - 0.02 * S }
     end = { x: land(sx - 0.05 * S), y: tipY }
-    ctrl = { x: (start.x + end.x) / 2 - 0.06 * S, y: (start.y + end.y) / 2 }
+    ctrl = { x: (start.x + end.x) / 2 + (avoid ? 0.08 : -0.08) * S, y: (start.y + end.y) / 2 }
   }
   const arrow = curve(start, ctrl, end, 24)
 
@@ -122,7 +130,7 @@ export function placeNote(opts: {
     const c = Math.cos(turn)
     const s = Math.sin(turn)
     const d = { x: back.x * c - back.y * s, y: back.x * s + back.y * c }
-    return [end, { x: end.x + d.x * 0.035 * S, y: end.y + d.y * 0.035 * S }]
+    return [end, { x: end.x + d.x * 0.045 * S, y: end.y + d.y * 0.045 * S }]
   }
   return { text, size, x, y, width, angle, color, arrow, heads: [head(0.5), head(-0.5)] }
 }
@@ -190,7 +198,7 @@ export function drawNote(ctx: CanvasRenderingContext2D, note: Note, state: { alp
   ctx.restore()
 
   if (state.arrow > 0) {
-    const size = S * 0.0055
+    const size = S * 0.0075
     drawStroke(ctx, note.arrow, { size, color: note.color, thinning: 0.3 }, state.arrow)
     // The head grows out from the tip as the shaft arrives.
     const head = clamp((state.arrow - 0.85) / 0.15)

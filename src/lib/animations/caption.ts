@@ -44,10 +44,10 @@ export function captionTooSmall(W: number, H: number, text: string, size: Captio
 /** Written under the logo when "× tldraw" is on. */
 export const CREDIT_TEXT = '× tldraw'
 /** "× tldraw" font size, and its gap from the logo, as shares of the frame's short side. */
-const CREDIT_SIZE = 0.036
+const CREDIT_SIZE = 0.04
 const CREDIT_GAP = 0.03
 /** Gap between a handwritten note and the logo (or "× tldraw"), with room for the arrow. */
-const NOTE_GAP = 0.13
+const NOTE_GAP = 0.15
 
 export function creditFont(size: number) {
   return `700 ${size}px ${DRAW_FONT}`

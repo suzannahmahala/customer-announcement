@@ -38,7 +38,9 @@ export function buildEnv(W: number, H: number, settings: Settings, logo: Prepare
   const seed = hashString(`${logo.width}x${logo.height}:${logo.brandColors.join()}`)
   const reserve = s.canvasUi ? canvasUiLayout(W, H).reserve : 0
   const brand = logo.brandColors[0] ?? theme.ink
-  const noteColor = s.captionColor === 'logo' ? brand : s.captionColor === 'ink' ? theme.ink : PALETTE.blue
+  // tldraw's blue, or its lighter blue on a dark canvas, where the darker one is hard to read.
+  const blue = theme.name === 'dark' ? PALETTE['light-blue'] : PALETTE.blue
+  const noteColor = s.captionColor === 'logo' ? brand : s.captionColor === 'ink' ? theme.ink : blue
   const placed = layoutText(
     W,
     H,

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ParamControl } from '../components/ParamControl'
 import { ensureAssets } from '../lib/assets'
 import { ANIMATION_IDS, ANIMATIONS as LAB_VARIANTS } from '../lib/animations'
-import { type CaptionMode, type CaptionPosition, type CaptionSize } from '../lib/animations/caption'
+import { type CaptionMode, type CaptionPosition, type CaptionSize, type CaptionStyle, type NoteColor } from '../lib/animations/caption'
 import { buildEnv } from '../lib/animations/env'
 import { drawAnimationFrame } from '../lib/animations/frame'
 import { defaults, LOOP, type Env, type LabVariant, type Params, type ParamValue } from '../lib/animations/kit'
@@ -33,6 +33,9 @@ interface Saved {
   captionSize: CaptionSize
   captionMode: CaptionMode
   captionPosition: CaptionPosition
+  captionStyle: CaptionStyle
+  captionColor: NoteColor
+  tldrawCredit: boolean
   canvasUi: boolean
 }
 
@@ -76,6 +79,9 @@ export function Lab() {
   const [captionSize, setCaptionSize] = useState<CaptionSize>(saved.captionSize ?? 'medium')
   const [captionMode, setCaptionMode] = useState<CaptionMode>(saved.captionMode ?? 'fade')
   const [captionPosition, setCaptionPosition] = useState<CaptionPosition>(saved.captionPosition ?? 'below')
+  const [captionStyle, setCaptionStyle] = useState<CaptionStyle>(saved.captionStyle ?? 'plain')
+  const [captionColor, setCaptionColor] = useState<NoteColor>(saved.captionColor ?? 'blue')
+  const [tldrawCredit, setTldrawCredit] = useState(saved.tldrawCredit ?? false)
   const [canvasUi, setCanvasUi] = useState(saved.canvasUi ?? true)
   const videoId = useMemo(() => new URLSearchParams(window.location.search).get('video'), [])
   const [video, setVideo] = useState<VideoState>(videoId ? 'loading' : null)
@@ -116,6 +122,9 @@ export function Lab() {
       setCaptionText(st.captionText)
       setCaptionSize(st.captionSize)
       setCaptionPosition(st.captionPosition)
+      setCaptionStyle(st.captionStyle)
+      setCaptionColor(st.captionColor)
+      setTldrawCredit(st.tldrawCredit)
       setCaptionMode('fade')
       setParams(Object.fromEntries(ANIMATION_IDS.map((id) => [id, paramsFor(st, id)])))
       if (st.previewFormat in RATIOS) setRatio(st.previewFormat as Ratio)
@@ -141,8 +150,8 @@ export function Lab() {
   // A video opened from the editor is a preview: it never overwrites the lab's own tuning.
   useEffect(() => {
     if (previewOnly) return
-    save({ params, ratio, theme, size, sample, captionText, captionSize, captionMode, captionPosition, canvasUi })
-  }, [params, ratio, theme, size, sample, captionText, captionSize, captionMode, captionPosition, canvasUi, previewOnly, video])
+    save({ params, ratio, theme, size, sample, captionText, captionSize, captionMode, captionPosition, captionStyle, captionColor, tldrawCredit, canvasUi })
+  }, [params, ratio, theme, size, sample, captionText, captionSize, captionMode, captionPosition, captionStyle, captionColor, tldrawCredit, canvasUi, previewOnly, video])
 
   const { W, H } = RATIOS[ratio]
   const name = uploadName ? uploadName.replace(/\.\w+$/, '') : displayName(sample)
@@ -158,10 +167,13 @@ export function Lab() {
       captionText,
       captionSize,
       captionPosition,
+      captionStyle,
+      captionColor,
+      tldrawCredit,
       customerName: typeof video === 'object' && video ? video.customerName : name,
     }
     return buildEnv(W, H, settings, logo)
-  }, [logo, ready, W, H, size, theme, canvasUi, name, video, captionText, captionSize, captionPosition])
+  }, [logo, ready, W, H, size, theme, canvasUi, name, video, captionText, captionSize, captionPosition, captionStyle, captionColor, tldrawCredit])
 
   // ── One animation loop drives every canvas, so they all stay in sync ──
   const canvases = useRef(new Map<string, HTMLCanvasElement>())
@@ -224,7 +236,7 @@ export function Lab() {
   }
 
   const copySettings = async () => {
-    const text = JSON.stringify({ ratio, theme, logoSize: size, canvasUi, text: { captionText, captionSize, captionMode, captionPosition }, variants: params }, null, 2)
+    const text = JSON.stringify({ ratio, theme, logoSize: size, canvasUi, tldrawCredit, text: { captionText, captionSize, captionMode, captionPosition, captionStyle, captionColor }, variants: params }, null, 2)
     try {
       await navigator.clipboard.writeText(text)
       setCopied(true)
@@ -281,6 +293,7 @@ export function Lab() {
           <Segmented value={ratio} onChange={setRatio} options={Object.entries(RATIOS).map(([k, r]) => ({ value: k as Ratio, label: r.label }))} />
           <Segmented value={theme} onChange={setTheme} options={[{ value: 'auto', label: 'Auto' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
           <Segmented value={canvasUi ? 'on' : 'off'} onChange={(v) => setCanvasUi(v === 'on')} options={[{ value: 'on', label: 'Toolbar' }, { value: 'off', label: 'No toolbar' }]} />
+          <Segmented value={tldrawCredit ? 'on' : 'off'} onChange={(v) => setTldrawCredit(v === 'on')} options={[{ value: 'off', label: 'Logo only' }, { value: 'on', label: '× tldraw' }]} />
           <label className="lab-field">
             <span>Size</span>
             <input type="range" min={0.6} max={1.4} step={0.01} value={size} onChange={(e) => setSize(Number(e.target.value))} />
@@ -290,7 +303,7 @@ export function Lab() {
             <input
               className="lab-text"
               type="text"
-              placeholder="Optional line under the logo"
+              placeholder="Optional text"
               maxLength={60}
               value={captionText}
               onChange={(e) => setCaptionText(e.target.value)}
@@ -298,6 +311,10 @@ export function Lab() {
           </label>
           {captionText.trim() && (
             <>
+              <Segmented value={captionStyle} onChange={setCaptionStyle} options={[{ value: 'plain', label: 'Plain' }, { value: 'handwritten', label: 'Handwritten' }]} />
+              {captionStyle === 'handwritten' && (
+                <Segmented value={captionColor} onChange={setCaptionColor} options={[{ value: 'blue', label: 'Blue' }, { value: 'logo', label: 'Logo colour' }, { value: 'ink', label: 'Black' }]} />
+              )}
               <Segmented value={captionSize} onChange={setCaptionSize} options={[{ value: 'small', label: 'S' }, { value: 'medium', label: 'M' }, { value: 'large', label: 'L' }]} />
               <Segmented value={captionPosition} onChange={setCaptionPosition} options={[{ value: 'below', label: 'Below' }, { value: 'above', label: 'Above' }]} />
               <Segmented value={captionMode} onChange={setCaptionMode} options={[{ value: 'fade', label: 'Fades in' }, { value: 'always', label: 'Always on' }]} />
