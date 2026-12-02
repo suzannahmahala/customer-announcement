@@ -78,6 +78,13 @@ function combosFor(logoName: string): Combo[] {
     }
     // Dark canvas with the toolbar.
     add(animation, true, TEXT_CASES[1], 1080, 1080, { theme: 'dark' }, ' dark')
+    // The Plotter's scribble style (as on X), with and without handwritten text.
+    if (animation === 'plotter') {
+      for (const f of FORMATS) {
+        add(animation, true, TEXT_CASES[0], f.width, f.height, { animationParams: { plotter: { style: 'scribble' } } }, ' scribble')
+        add(animation, false, TEXT_CASES[5], f.width, f.height, { animationParams: { plotter: { style: 'scribble' } } }, ' scribble')
+      }
+    }
   }
   return out
 }
