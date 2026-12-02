@@ -3,7 +3,8 @@
 import { ensureAssets } from '../lib/assets'
 import { ANIMATION_IDS, type AnimationId } from '../lib/animations'
 import { canvasUiLayout } from '../lib/animations/canvasUi'
-import { measureCaption } from '../lib/animations/caption'
+import { CREDIT_TEXT, creditFont, measureCaption, type CaptionStyle } from '../lib/animations/caption'
+import { noteBounds } from '../lib/animations/note'
 import { buildEnv } from '../lib/animations/env'
 import type { Rect } from '../lib/animations/kit'
 import { prepareLogo, type PreparedLogo } from '../lib/logo'
@@ -24,6 +25,8 @@ interface TextCase {
   text: string
   position: Settings['captionPosition']
   size: Settings['captionSize']
+  style?: CaptionStyle
+  credit?: boolean
 }
 
 const TEXT_CASES: TextCase[] = [
@@ -32,6 +35,10 @@ const TEXT_CASES: TextCase[] = [
   { label: 'text above', text: 'Replit builds on tldraw', position: 'above', size: 'medium' },
   { label: 'long text', text: 'A much longer line of text that has to shrink to fit the frame, '.repeat(2).slice(0, 120), position: 'below', size: 'medium' },
   { label: 'CJK and emoji', text: '百度 builds on tldraw 🎉', position: 'above', size: 'large' },
+  { label: 'handwritten above', text: 'Welcome!', position: 'above', size: 'medium', style: 'handwritten' },
+  { label: 'handwritten below + credit', text: 'Welcome to tldraw, Replit!', position: 'below', size: 'large', style: 'handwritten', credit: true },
+  { label: 'text below + credit', text: 'Replit builds on tldraw', position: 'below', size: 'medium', credit: true },
+  { label: 'long handwritten CJK above', text: '百度 builds on tldraw 🎉 and a much longer line to shrink', position: 'above', size: 'large', style: 'handwritten' },
 ]
 
 interface Combo {
@@ -48,7 +55,18 @@ function combosFor(logoName: string): Combo[] {
       label: `${logoName} ${animation} ${canvasUi ? 'toolbar' : 'no toolbar'} ${text.label} ${W}x${H}${tag}`,
       W,
       H,
-      settings: { ...DEFAULT_SETTINGS, animation, canvasUi, captionText: text.text, captionPosition: text.position, captionSize: text.size, customerName: logoName, ...extra },
+      settings: {
+        ...DEFAULT_SETTINGS,
+        animation,
+        canvasUi,
+        captionText: text.text,
+        captionPosition: text.position,
+        captionSize: text.size,
+        captionStyle: text.style ?? 'plain',
+        tldrawCredit: text.credit ?? false,
+        customerName: logoName,
+        ...extra,
+      },
     })
   }
   for (const animation of ANIMATION_IDS) {
@@ -121,6 +139,29 @@ async function runChecks(opts: { logos?: string[] } = {}): Promise<CheckReport> 
           if (!inside(box, c.W, c.H)) report.layoutFailures.push(`${c.label}: text outside the frame`)
           if (overlap(box, env.rect)) report.layoutFailures.push(`${c.label}: text overlaps the logo`)
           boxes.push(['text', box])
+        }
+        // "× tldraw" and the handwritten note: in the frame, off the logo, and (below) off the toolbar.
+        if (c.settings.tldrawCredit && !env.credit) report.layoutFailures.push(`${c.label}: "× tldraw" missing`)
+        if (env.credit) {
+          smallCtx.font = creditFont(env.credit.size)
+          const w = smallCtx.measureText(CREDIT_TEXT).width
+          const box = { x: env.credit.x - w / 2, y: env.credit.y, w, h: env.credit.size }
+          if (!inside(box, c.W, c.H)) report.layoutFailures.push(`${c.label}: "× tldraw" outside the frame`)
+          if (overlap(box, env.rect)) report.layoutFailures.push(`${c.label}: "× tldraw" overlaps the logo`)
+          boxes.push(['× tldraw', box])
+        }
+        if (c.settings.captionStyle === 'handwritten' && c.settings.captionText.trim() && !env.note) report.layoutFailures.push(`${c.label}: handwritten note missing`)
+        if (env.note) {
+          const box = noteBounds(env.note)
+          if (!inside(box, c.W, c.H)) report.layoutFailures.push(`${c.label}: note outside the frame`)
+          if (overlap(box, env.rect)) report.layoutFailures.push(`${c.label}: note overlaps the logo`)
+          const points = [...env.note.arrow, ...env.note.heads[0], ...env.note.heads[1]]
+          if (points.some((p) => p.x < 0 || p.y < 0 || p.x > c.W || p.y > c.H)) report.layoutFailures.push(`${c.label}: arrow outside the frame`)
+          if (c.settings.canvasUi) {
+            const ui = canvasUiLayout(c.W, c.H)
+            if (points.some((p) => [ui.toolbar, ui.actions].some((r) => p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h))) report.layoutFailures.push(`${c.label}: arrow over the toolbar`)
+          }
+          boxes.push(['note', box])
         }
         if (c.settings.canvasUi) {
           // The logo and text keep clear of the toolbar and its action bar, which stay in the frame.

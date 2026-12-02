@@ -133,13 +133,18 @@ export function layoutText(
   return { rect, caption, credit, note }
 }
 
-/** Measures text in the caption font with a canvas. For use in the browser. */
-export function measureCaption(text: string, fontSize: number): number {
-  measureCtx ??= document.createElement('canvas').getContext('2d')!
-  measureCtx.font = captionFont(fontSize)
-  return measureCtx.measureText(text).width
+/** A measurer for text in a given font, using a canvas. For use in the browser. */
+export function measureWith(font: (size: number) => string): Measure {
+  return (text, fontSize) => {
+    measureCtx ??= document.createElement('canvas').getContext('2d')!
+    measureCtx.font = font(fontSize)
+    return measureCtx.measureText(text).width
+  }
 }
 let measureCtx: CanvasRenderingContext2D | null = null
+
+/** Measures text in the caption font with a canvas. For use in the browser. */
+export const measureCaption: Measure = measureWith(captionFont)
 
 /**
  * How visible the text is at time t.

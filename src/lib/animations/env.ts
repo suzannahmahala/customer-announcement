@@ -1,11 +1,12 @@
 import { getAssets } from '../assets'
 import type { PreparedLogo } from '../logo'
 import { hashString } from '../motion'
-import { resolveTheme } from '../theme'
+import { PALETTE, resolveTheme } from '../theme'
 import { NAME_MAX_LENGTH, type Settings } from '../types'
 import { canvasUiLayout } from './canvasUi'
-import { layoutText, measureCaption } from './caption'
+import { creditFont, layoutText, measureCaption, measureWith } from './caption'
 import { placeLogo, type Env } from './kit'
+import { noteFont } from './note'
 
 const cache = new Map<string, Env>()
 const logoIds = new WeakMap<PreparedLogo, number>()
@@ -29,19 +30,21 @@ export function buildEnv(W: number, H: number, settings: Settings, logo: Prepare
   if (!assets || !logo) return null
   if (!logoIds.has(logo)) logoIds.set(logo, nextLogoId++)
   const s = settings
-  const key = [W, H, logoIds.get(logo), s.logoSize, s.theme, s.canvasUi, s.captionText, s.captionSize, s.captionPosition, s.customerName].join('|')
+  const key = [W, H, logoIds.get(logo), s.logoSize, s.theme, s.canvasUi, s.captionText, s.captionSize, s.captionPosition, s.captionStyle, s.captionColor, s.tldrawCredit, s.customerName].join('|')
   const hit = cache.get(key)
   if (hit) return hit
 
   const theme = resolveTheme(s.theme, logo)
   const seed = hashString(`${logo.width}x${logo.height}:${logo.brandColors.join()}`)
   const reserve = s.canvasUi ? canvasUiLayout(W, H).reserve : 0
+  const brand = logo.brandColors[0] ?? theme.ink
+  const noteColor = s.captionColor === 'logo' ? brand : s.captionColor === 'ink' ? theme.ink : PALETTE.blue
   const placed = layoutText(
     W,
     H,
     placeLogo(W, H, logo, s.logoSize),
-    { text: s.captionText, size: s.captionSize, position: s.captionPosition, style: 'plain', color: theme.ink, credit: false },
-    { plain: measureCaption, hand: measureCaption, credit: measureCaption },
+    { text: s.captionText, size: s.captionSize, position: s.captionPosition, style: s.captionStyle, color: noteColor, credit: s.tldrawCredit },
+    { plain: measureCaption, hand: measureWith(noteFont), credit: measureWith(creditFont) },
     reserve,
   )
   const env: Env = {
@@ -51,11 +54,13 @@ export function buildEnv(W: number, H: number, settings: Settings, logo: Prepare
     logo,
     rect: placed.rect,
     theme,
-    brand: logo.brandColors[0] ?? theme.ink,
+    brand,
     name: truncate(s.customerName || 'Customer', NAME_MAX_LENGTH),
     seed,
     cache: new Map(),
     caption: placed.caption,
+    credit: placed.credit,
+    note: placed.note,
     ui: s.canvasUi,
   }
   if (cache.size > 48) cache.clear()
