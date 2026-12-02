@@ -42,7 +42,7 @@ export function buildEnv(W: number, H: number, settings: Settings, logo: Prepare
     W,
     H,
     placeLogo(W, H, logo, s.logoSize),
-    { text: s.captionText, size: s.captionSize, position: s.captionPosition, style: s.captionStyle, color: noteColor(s.captionColor, theme, logo.brandColors) },
+    { text: s.captionText, size: s.captionSize, position: s.captionPosition, style: s.captionStyle, color: noteColor(s.captionColor, theme, logo.brandColors), seed },
     { plain: measureCaption, hand: measureWith(noteFont) },
     reserve,
   )

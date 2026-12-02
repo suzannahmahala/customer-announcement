@@ -85,6 +85,8 @@ export function placeNote(opts: {
   width: number
   y: number
   color: string
+  /** Where the text starts, if the layout has decided; otherwise near the logo's right-hand end. */
+  left?: number
 }): Note {
   const { W, S, logo, text, size, width, y, color } = opts
   const above = opts.position === 'above'
@@ -92,7 +94,7 @@ export function placeNote(opts: {
 
   // Across: start near the logo's right-hand end, then move left as far as needed to stay
   // inside the frame.
-  let left = Math.max(logo.x + logo.w / 2 + 0.06 * S, logo.x + 0.85 * logo.w)
+  let left = opts.left ?? Math.max(logo.x + logo.w / 2 + 0.06 * S, logo.x + 0.85 * logo.w)
   left = Math.max(margin, Math.min(left, W - margin - width))
   const x = left + width / 2
   const angle = NOTE_ANGLE

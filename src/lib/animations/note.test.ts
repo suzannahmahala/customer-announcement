@@ -4,6 +4,7 @@ import { layoutText, type CaptionPosition, type CaptionSize, type Measures } fro
 import { canvasUiLayout } from './canvasUi'
 import { placeLogo, type Rect } from './kit'
 import { noteBounds, noteColor, noteFinish, noteState } from './note'
+import { landingMarks } from './common'
 import { PALETTE, THEMES } from '../theme'
 import type { Vec } from '../motion'
 
@@ -118,6 +119,34 @@ describe('handwritten note keeps the logo centred', () => {
     const art = placeLogo(1920, 1080, { width: 3, height: 1 }, 1)
     const out = layoutText(1920, 1080, art, { text: 'Welcome Replit!', size: 'medium', position: 'below', style: 'handwritten', color: '#000' }, measures)
     expect(out.rect.h).toBeCloseTo(art.h, 5)
+  })
+})
+
+describe('handwritten note balances the landing marks', () => {
+  /** The gap from the left edge to the marks, and from the end of the text to the right edge. */
+  function margins(W: number, H: number, aspect: number, text: string, reserve = 0) {
+    const art = placeLogo(W, H, { width: aspect, height: 1 }, 1)
+    const out = layoutText(W, H, art, { text, size: 'medium', position: 'below', style: 'handwritten', color: '#000', seed: 1 }, measures, reserve)
+    const S = Math.min(W, H)
+    const marks = landingMarks({ W, H, S, rect: out.rect, seed: 1, note: out.note, ui: reserve > 0 })
+    const left = Math.min(...marks.flatMap((m) => [m.start.x, m.start.x + m.dir.x * m.len]))
+    const b = noteBounds(out.note!)
+    return { left, right: W - (b.x + b.w), S, out, marks }
+  }
+
+  it('moves a long line left so the gap after it matches the gap before the landing marks', () => {
+    for (const [W, H] of [[1440, 1080], [1920, 1080], [1080, 1080]]) {
+      const reserve = canvasUiLayout(W, H).reserve
+      const m = margins(W, H, 3.5, 'Welcome, Replit', reserve)
+      expect(Math.abs(m.left - m.right)).toBeLessThan(0.01 * m.S)
+      // The marks are still on the left, opposite the note.
+      for (const k of m.marks) expect(k.dir.x).toBeLessThan(0.1)
+    }
+  })
+
+  it('leaves a short line where it was', () => {
+    const m = margins(1920, 1080, 3.5, 'welcome')
+    expect(m.right).toBeGreaterThan(m.left)
   })
 })
 

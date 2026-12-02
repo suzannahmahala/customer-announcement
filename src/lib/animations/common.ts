@@ -180,7 +180,8 @@ export function landingMarks(env: Pick<Env, 'W' | 'H' | 'S' | 'rect' | 'seed' | 
     const fitFor = (lower: boolean) => {
       const roomX = right ? cornerX : env.W - cornerX
       const roomY = lower ? bottom - (r.y + r.h) : r.y
-      return clamp((Math.min(roomX, roomY) - S * 0.02) / reach, 0.35, 1)
+      // The same 6% side margin as the handwritten note keeps on the other side, so they balance.
+      return clamp(Math.min(roomX - S * 0.06, roomY - S * 0.02) / reach, 0.35, 1)
     }
     let lower = env.note.y < r.y + r.h / 2
     if (fitFor(lower) < 0.6 && fitFor(!lower) > fitFor(lower)) lower = !lower

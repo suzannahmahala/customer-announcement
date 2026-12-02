@@ -1,7 +1,8 @@
 import { SANS_FONT } from '../assets'
 import { clamp, easeInOutCubic } from '../motion'
 import { LOOP, OUT_START, TEXT_FADE_OUT, type Caption, type Note, type Rect } from './kit'
-import { measureNote, placeNote } from './note'
+import { landingMarks } from './common'
+import { measureNote, noteBounds, NOTE_SIZES, placeNote } from './note'
 
 export type CaptionSize = 'small' | 'medium' | 'large'
 export type CaptionMode = 'fade' | 'always'
@@ -52,6 +53,8 @@ export interface TextSpec {
   style: CaptionStyle
   /** Colour of a handwritten note. */
   color: string
+  /** The video's seed, so a handwritten note can balance the landing marks drawn opposite it. */
+  seed?: number
 }
 
 /** Text measurers for the plain caption and the handwritten note. */
@@ -95,8 +98,36 @@ export function layoutText(
     const w = art.w * k
     const h = art.h * k
     const rect = { x: (W - w) / 2, y: (H - h) / 2, w, h }
-    const y = above ? rect.y - gap - hand.height / 2 : rect.y + h + gap + hand.height / 2
-    const note = placeNote({ W, S, logo: rect, position: spec.position, text: line, size: hand.size, width: hand.width, y, color: spec.color })
+    const noteY = (height: number) => (above ? rect.y - gap - height / 2 : rect.y + h + gap + height / 2)
+    const base = { W, S, logo: rect, position: spec.position, text: line, color: spec.color }
+    let note = placeNote({ ...base, size: hand.size, width: hand.width, y: noteY(hand.height) })
+
+    // Balance: the gap after the end of the text should be no smaller than the gap before the
+    // landing marks on the other side. A long line moves left (its arrow with it) until they
+    // match; if that would leave no room for the arrow, the text shrinks instead.
+    const centre = rect.x + w / 2
+    const marks = landingMarks({ W, H, S, rect, seed: spec.seed ?? 0, note, ui: reserve > 0 })
+    if (note.x > centre && marks.length) {
+      const end = W - Math.min(...marks.flatMap((m) => [m.start.x, m.start.x + m.dir.x * m.len]))
+      const box = noteBounds(note)
+      const extra = (box.w - note.width) / 2
+      if (box.x + box.w > end + 0.5) {
+        let size = hand.size
+        let width = hand.width
+        const minLeft = Math.max(rect.x + 0.15 * w + 0.14 * S, centre - width / 2 + 0.01 * S)
+        let left = end - extra - width
+        if (left < minLeft) {
+          // Never larger than it was (a long line may already be below the minimum to fit the frame).
+          const k = Math.min(1, Math.max((S * NOTE_SIZES.small * 0.8) / size, (end - extra - minLeft) / width))
+          size *= k
+          width *= k
+          left = end - extra - width
+        }
+        const balanced = placeNote({ ...base, size, width, y: noteY(hand.height * (size / hand.size)), left })
+        // Keep it only if the note is still on the same side, so the marks stay opposite it.
+        if (balanced.x > centre) note = balanced
+      }
+    }
     return { rect, caption: null, note }
   }
 
