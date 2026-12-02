@@ -40,7 +40,8 @@ export function Stage({
   const areaRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [box, setBox] = useState({ w: 0, h: 0 })
-  const [playing, setPlaying] = useState(true)
+  // Playing from the start once there's a logo; a new, empty announcement waits at 0.
+  const [playing, setPlaying] = useState(Boolean(logo))
   const [time, setTime] = useState(0)
   const [ready, setReady] = useState(false)
   const [hovering, setHovering] = useState(false)
@@ -216,7 +217,8 @@ export function Stage({
 
   // Any change to the video (a setting or a new logo) plays it again from the start, so its
   // effect shows straight away. Not while resizing by a handle, which holds still at the start
-  // itself, and not for the sizes ticked to export, which don't change the video.
+  // itself, and not for the sizes ticked to export, which don't change the video. Without a
+  // logo there's nothing to play, so it goes back to the start and stays paused.
   const videoKey = useMemo(() => JSON.stringify({ ...settings, formats: null }), [settings])
   const shown = useRef({ key: videoKey, logo })
   useEffect(() => {
@@ -225,7 +227,7 @@ export function Stage({
     if ((was.key === videoKey && was.logo === logo) || drag.current) return
     live.current.time = 0
     setTime(0)
-    setPlaying(true)
+    setPlaying(Boolean(logo))
   }, [videoKey, logo])
 
   return (
