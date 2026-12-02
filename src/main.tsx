@@ -4,6 +4,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { Dashboard } from './pages/Dashboard'
 import { Editor } from './pages/Editor'
 import './styles.css'
+import './styles/base.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

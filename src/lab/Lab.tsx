@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ParamControl } from '../components/ParamControl'
+import { ParamControl } from './ParamControl'
 import { ensureAssets } from '../lib/assets'
 import { ANIMATION_IDS, ANIMATIONS as LAB_VARIANTS } from '../lib/animations'
 import { type CaptionMode, type CaptionPosition, type CaptionSize, type CaptionStyle, type NoteColor } from '../lib/animations/caption'
@@ -382,7 +382,7 @@ export function Lab() {
             </div>
             <div className="lab-params">
               {v.params.map((d) => (
-                <ParamControl key={d.key} layout="lab" def={d} value={params[v.id][d.key]} onChange={(val) => setParam(v.id, d.key, val)} />
+                <ParamControl key={d.key} def={d} value={params[v.id][d.key]} onChange={(val) => setParam(v.id, d.key, val)} />
               ))}
             </div>
             <div className="lab-card-foot">

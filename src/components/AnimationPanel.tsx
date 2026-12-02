@@ -2,7 +2,7 @@ import { ANIMATIONS, getAnimation, type AnimationId } from '../lib/animations'
 import { paramsFor, resetParams, setParam } from '../lib/settings'
 import { NAME_MAX_LENGTH, type Settings } from '../lib/types'
 import { Field } from './controls'
-import { ParamControl } from './ParamControl'
+import { ParamControl } from '../lab/ParamControl'
 
 /** The one or two settings each animation shows before "More settings". */
 export const MAIN_PARAMS: Record<AnimationId, string[]> = {
