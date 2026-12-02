@@ -1,7 +1,7 @@
 import type { AnimationId } from './animations'
-import { hexToRgb, type RGB } from './color'
-import { lowContrastShare, type PreparedLogo } from './logo'
-import { THEMES } from './theme'
+import type { RGB } from './color'
+import type { PreparedLogo } from './logo'
+import { resolveTheme } from './theme'
 
 /** What the app calls each animation. Short, plain names; the lab keeps its longer titles. */
 export const ANIMATION_NAMES: Record<AnimationId, string> = {
@@ -39,7 +39,7 @@ export function nameFromFile(fileName: string): string {
   return base ? base[0].toUpperCase() + base.slice(1) : 'Untitled'
 }
 
-/** True for a logo that is mostly white or very light, which needs a dark backdrop to be seen. */
+/** True for a logo that reads better on dark (Auto would give it the dark canvas), so it needs a dark chip to be seen. */
 export function isLightLogo(logo: { samples: RGB[] }): boolean {
-  return lowContrastShare(logo as PreparedLogo, hexToRgb(THEMES.light.background)) > 0.4
+  return resolveTheme('auto', logo as PreparedLogo).name === 'dark'
 }

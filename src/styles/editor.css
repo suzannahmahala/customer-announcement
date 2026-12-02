@@ -654,6 +654,10 @@
   }
 }
 
+.export-panel:focus {
+  outline: none;
+}
+
 .export-panel h2 {
   font-size: 15px;
   letter-spacing: -0.01em;

@@ -30,12 +30,18 @@ export function subscribe(fn: Listener): () => void {
 }
 
 function tick(now: number) {
-  const dt = (now - last) / 1000
-  if (dt >= 1 / FPS - 0.002) {
-    last = now
-    // A long gap (a background tab) shouldn't jump the loop forward.
-    time = (time + Math.min(dt, 0.1)) % LOOP_SECONDS
-    for (const fn of listeners) fn(time)
-  }
+  // Ask for the next frame first, so one preview failing can't stop all the others.
   raf = requestAnimationFrame(tick)
+  const dt = (now - last) / 1000
+  if (dt < 1 / FPS - 0.002) return
+  last = now
+  // A long gap (a background tab) shouldn't jump the loop forward.
+  time = (time + Math.min(dt, 0.1)) % LOOP_SECONDS
+  for (const fn of listeners) {
+    try {
+      fn(time)
+    } catch (e) {
+      console.error(e)
+    }
+  }
 }

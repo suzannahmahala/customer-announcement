@@ -204,8 +204,8 @@ export function Editor() {
           />
           <LogoPanel logo={logo} logoName={logoName} onChoose={() => fileInput.current?.click()} warnings={warnings} error={logoError} />
           <MotionPicker settings={renderSettings} logo={logo} onChange={(animation) => patch({ animation })} />
-          <CaptionPanel settings={settings} theme={theme} brandColors={logo?.brandColors ?? []} onChange={patch} tooSmallIn={tooSmallIn} />
-          <MoreSettings settings={settings} onChange={setSettings} resolvedTheme={theme} videoName={name === NEW_NAME ? '' : name} />
+          <CaptionPanel settings={settings} theme={theme} brandColors={logo?.brandColors ?? []} onChange={patch} tooSmallIn={tooSmallIn} disabled={!logo} />
+          <MoreSettings settings={settings} onChange={setSettings} resolvedTheme={theme} videoName={name === NEW_NAME ? '' : name} disabled={!logo} />
         </aside>
         <Stage settings={renderSettings} logo={logo} onPatch={patch} onDropFile={applyLogo} onChooseFile={() => fileInput.current?.click()} onPickSample={applySample} />
       </div>

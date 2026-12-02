@@ -44,6 +44,22 @@ export function Stage({
   const [dragOver, setDragOver] = useState(false)
   const [samplesOpen, setSamplesOpen] = useState(false)
 
+  // The samples menu closes with Escape or a click elsewhere.
+  useEffect(() => {
+    if (!samplesOpen) return
+    const close = (e: Event) => {
+      if (e instanceof globalThis.KeyboardEvent && e.key !== 'Escape') return
+      if (e.type === 'mousedown' && (e.target as HTMLElement).closest('.samples-menu')) return
+      setSamplesOpen(false)
+    }
+    window.addEventListener('keydown', close)
+    window.addEventListener('mousedown', close)
+    return () => {
+      window.removeEventListener('keydown', close)
+      window.removeEventListener('mousedown', close)
+    }
+  }, [samplesOpen])
+
   const live = useRef({ settings, logo, format, time: 0, playing: true })
   live.current.settings = settings
   live.current.logo = logo
@@ -104,16 +120,28 @@ export function Stage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cssW, cssH])
 
-  // Space plays and pauses, except while typing or on a control that uses Space itself.
+  // Space plays and pauses, except while typing, or on a control reached by keyboard, where
+  // Space is how you press it. A button that was just clicked with the mouse doesn't keep Space
+  // for itself, so Space still plays and pauses after you pick a motion tile.
   useEffect(() => {
+    let clicked: Element | null = null
+    const onPointer = (e: globalThis.PointerEvent) => {
+      clicked = (e.target as HTMLElement).closest('button')
+    }
     const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Tab') clicked = null
       const el = e.target as HTMLElement
-      if (e.code !== 'Space' || /INPUT|TEXTAREA|SELECT|BUTTON/.test(el.tagName) || el.isContentEditable) return
+      if (e.code !== 'Space' || /INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable) return
+      if (el.tagName === 'BUTTON' && el !== clicked) return
       e.preventDefault()
       setPlaying((p) => !p)
     }
+    window.addEventListener('pointerdown', onPointer, true)
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointerdown', onPointer, true)
+      window.removeEventListener('keydown', onKey)
+    }
   }, [])
 
   // Scroll over the frame to resize the logo.
@@ -128,7 +156,8 @@ export function Stage({
     }
     canvas.addEventListener('wheel', onWheel, { passive: false })
     return () => canvas.removeEventListener('wheel', onWheel)
-  }, [onPatch])
+    // The canvas only exists once the frame has a size.
+  }, [onPatch, cssW > 0])
 
   // Where the logo rests in this frame, and when it gets there.
   const env = useMemo(() => (ready && logo ? buildEnv(format.width, format.height, settings, logo) : null), [ready, logo, format, settings])

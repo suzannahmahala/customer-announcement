@@ -25,6 +25,14 @@ export function useExports(projectName: string, settings: Settings, logo: Prepar
 
   useEffect(() => () => abort.current?.abort(), [])
 
+  // Closing or reloading the tab mid-export would lose the rest: ask first.
+  useEffect(() => {
+    if (!running) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [running])
+
   const start = useCallback(async (formats: Format[]) => {
     const controller = new AbortController()
     abort.current = controller
@@ -83,12 +91,27 @@ export function ExportPanel({
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const { jobs, running, done, total } = exports
+  const failed = Object.values(jobs).filter((j) => j.status === 'error').length
+
+  // Focus moves into the panel when it opens, and back to the Export button when it's closed
+  // from the keyboard or with Done (not when you click elsewhere: focus goes where you clicked).
+  const returnFocus = useRef(false)
+  useEffect(() => {
+    ref.current?.focus()
+    return () => {
+      if (returnFocus.current) (document.querySelector('.export-button') as HTMLElement | null)?.focus()
+    }
+  }, [])
   const hasJobs = total > 0
   const chosen = FORMATS.filter((f) => settings.formats.includes(f.id))
 
   // Escape or a click outside closes it (exporting carries on; the button shows progress).
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      returnFocus.current = true
+      onClose()
+    }
     const onDown = (e: MouseEvent) => {
       const el = e.target as HTMLElement
       if (!ref.current?.contains(el) && !el.closest('.export-button')) onClose()
@@ -105,7 +128,7 @@ export function ExportPanel({
   const shown = hasJobs ? FORMATS.filter((f) => jobs[f.id]) : FORMATS
 
   return (
-    <div className="export-panel" ref={ref} role="dialog" aria-label="Export">
+    <div className="export-panel" ref={ref} role="dialog" aria-label="Export" tabIndex={-1}>
       <h2>{running ? 'Exporting' : hasJobs ? 'Exported' : 'Export'}</h2>
       <p className="sub">
         {!supported
@@ -113,7 +136,11 @@ export function ExportPanel({
           : running
             ? 'Keep this tab open. Each video downloads as soon as it’s ready.'
             : hasJobs
-              ? 'Finished videos are in your downloads.'
+              ? done === 0
+                ? 'None of the videos could be exported. Try again, or try fewer sizes.'
+                : failed > 0
+                  ? 'Finished videos are in your downloads; the others could not be exported.'
+                  : 'Finished videos are in your downloads.'
               : 'Each size plays here, so you can see how the logo and caption sit before choosing.'}
       </p>
 
@@ -158,7 +185,7 @@ export function ExportPanel({
                       : job.status === 'rendering'
                         ? `${Math.round(job.progress * 100)}%`
                         : job.status === 'done'
-                          ? `${formatBytes(job.blob.size)}`
+                          ? `${job.fileName} · ${formatBytes(job.blob.size)}`
                           : job.status === 'cancelled'
                             ? 'Cancelled'
                             : job.message}
@@ -190,6 +217,7 @@ export function ExportPanel({
             <button
               className="btn-dark"
               onClick={() => {
+                returnFocus.current = true
                 exports.clear()
                 onClose()
               }}

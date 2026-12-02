@@ -26,11 +26,13 @@ export function MoreSettings({
   onChange,
   resolvedTheme,
   videoName,
+  disabled,
 }: {
   settings: Settings
   onChange: (next: Settings) => void
   resolvedTheme: Theme
   videoName: string
+  disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const id = settings.animation
@@ -55,7 +57,7 @@ export function MoreSettings({
     })
 
   return (
-    <section className="more needs-logo">
+    <section className="more needs-logo" inert={disabled}>
       <button className="more-toggle" aria-expanded={open} aria-controls="more-body" onClick={() => setOpen((o) => !o)}>
         More settings
         <ChevronDown />

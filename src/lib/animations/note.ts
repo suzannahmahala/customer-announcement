@@ -33,21 +33,17 @@ function readableBrandColor(theme: Theme, brandColors: string[]): string | null 
   return brandColors.find((c) => contrastRatio(hexToRgb(c), background) >= READABLE) ?? null
 }
 
-/**
- * The note's colour, in its readable version for the canvas: the ink; tldraw's blue or violet
- * (lighter on a dark canvas, where the darker ones are hard to read); or the first of the logo's
- * colours with at least 4.5:1 contrast, falling back to the blue if none has.
- */
-export function noteColor(choice: NoteColor, theme: Theme, brandColors: string[]): string {
-  const fixed = fixedColors(theme)
-  if (choice === 'logo') return readableBrandColor(theme, brandColors) ?? fixed.blue
-  return fixed[choice] ?? fixed.blue
+/** Whether two colours are far enough apart to offer both. */
+function distinct(a: string, b: string) {
+  const [x, y] = [hexToRgb(a), hexToRgb(b)]
+  return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) > 60
 }
 
 /**
- * The colours to offer for handwritten text on this canvas, each in its readable version. The
- * logo's colour is offered only when it reads on the canvas and isn't the same as one of the
- * others (a black wordmark on a light canvas is already the ink).
+ * The colours to offer for handwritten text on this canvas, each in its readable version: the
+ * ink, tldraw's blue and violet (lighter on a dark canvas, where the darker ones are hard to
+ * read), and the first of the logo's colours with at least 4.5:1 contrast, only when it isn't
+ * the same as one of the others (a black wordmark on a light canvas is already the ink).
  */
 export function noteColorOptions(theme: Theme, brandColors: string[]): { id: NoteColor; color: string }[] {
   const fixed = fixedColors(theme)
@@ -57,12 +53,30 @@ export function noteColorOptions(theme: Theme, brandColors: string[]): { id: Not
     { id: 'violet', color: fixed.violet },
   ]
   const brand = readableBrandColor(theme, brandColors)
-  const distinct = (a: string, b: string) => {
-    const [x, y] = [hexToRgb(a), hexToRgb(b)]
-    return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) > 60
-  }
   if (brand && options.every((o) => distinct(o.color, brand))) options.push({ id: 'logo', color: brand })
   return options
+}
+
+/**
+ * The colour actually used for a choice on this canvas, as one of the offered dots. The logo's
+ * colour, when it isn't offered as its own dot, becomes the dot it matches (a black wordmark
+ * is the ink), or blue when it doesn't read on the canvas. The dots and the video always agree.
+ */
+export function effectiveNoteColor(choice: NoteColor, theme: Theme, brandColors: string[]): NoteColor {
+  const options = noteColorOptions(theme, brandColors)
+  if (options.some((o) => o.id === choice)) return choice
+  if (choice === 'logo') {
+    const brand = readableBrandColor(theme, brandColors)
+    const match = brand ? options.find((o) => !distinct(o.color, brand)) : undefined
+    if (match) return match.id
+  }
+  return 'blue'
+}
+
+/** The note's colour on this canvas: the readable version of the choice, as `effectiveNoteColor` decides it. */
+export function noteColor(choice: NoteColor, theme: Theme, brandColors: string[]): string {
+  const id = effectiveNoteColor(choice, theme, brandColors)
+  return noteColorOptions(theme, brandColors).find((o) => o.id === id)!.color
 }
 
 export function noteFont(size: number) {

@@ -1,4 +1,4 @@
-import { noteColorOptions } from '../../lib/animations/note'
+import { effectiveNoteColor, noteColorOptions } from '../../lib/animations/note'
 import type { NoteColor } from '../../lib/animations/caption'
 import type { Theme } from '../../lib/theme'
 import { CAPTION_MAX_LENGTH, type Settings } from '../../lib/types'
@@ -17,19 +17,21 @@ export function CaptionPanel({
   brandColors,
   onChange,
   tooSmallIn,
+  disabled,
 }: {
   settings: Settings
   theme: Theme
   brandColors: string[]
   onChange: (patch: Partial<Settings>) => void
   tooSmallIn: string[]
+  disabled?: boolean
 }) {
   const options = noteColorOptions(theme, brandColors)
   const handwritten = settings.captionStyle === 'handwritten'
-  // A colour this canvas can't offer (the logo's, on a canvas it doesn't read on) shows as blue, which is what's drawn.
-  const colour = options.some((o) => o.id === settings.captionColor) ? settings.captionColor : 'blue'
+  // The dot for the colour actually drawn (the logo's colour may match another dot, or not read here).
+  const colour = effectiveNoteColor(settings.captionColor, theme, brandColors)
   return (
-    <section className="needs-logo">
+    <section className="needs-logo" inert={disabled}>
       <h2 className="panel-title">
         <label htmlFor="caption-text">Caption</label>
       </h2>

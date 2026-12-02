@@ -43,7 +43,7 @@ export function MotionPicker({ settings, logo, onChange }: { settings: Settings;
   }
 
   return (
-    <section className="needs-logo">
+    <section className="needs-logo" inert={!logo}>
       <h2 className="panel-title">Motion</h2>
       <div className="motions" role="radiogroup" aria-label="Motion" ref={gridRef} onKeyDown={onKeyDown}>
         {ANIMATION_IDS.map((id, i) => {

@@ -3,7 +3,7 @@ import { FORMATS } from '../types'
 import { layoutText, type CaptionPosition, type CaptionSize, type Measures } from './caption'
 import { canvasUiLayout } from './canvasUi'
 import { placeLogo, type Rect } from './kit'
-import { noteBounds, noteColor, noteColorOptions, noteFinish, noteState } from './note'
+import { effectiveNoteColor, noteBounds, noteColor, noteColorOptions, noteFinish, noteState } from './note'
 import { landingMarks } from './common'
 import { PALETTE, THEMES } from '../theme'
 import type { Vec } from '../motion'
@@ -221,6 +221,31 @@ describe('noteColor', () => {
     expect(noteColor('logo', THEMES.light, ['#ff3c00'])).toBe(PALETTE.blue)
     expect(noteColor('logo', THEMES.dark, ['#1d2b50'])).toBe(PALETTE['light-blue'])
     expect(noteColor('logo', THEMES.light, [])).toBe(PALETTE.blue)
+  })
+})
+
+describe('effectiveNoteColor', () => {
+  it('is the colour the dots show as chosen, and the one the video draws', () => {
+    // A black wordmark's colour is already the ink: the ink dot is chosen and the ink is drawn.
+    expect(effectiveNoteColor('logo', THEMES.light, ['#1d1d1d'])).toBe('ink')
+    expect(noteColor('logo', THEMES.light, ['#1d1d1d'])).toBe(THEMES.light.ink)
+    // A white logo on dark: the ink dot, drawn in the canvas ink.
+    expect(effectiveNoteColor('logo', THEMES.dark, ['#ffffff'])).toBe('ink')
+    expect(noteColor('logo', THEMES.dark, ['#ffffff'])).toBe(THEMES.dark.ink)
+    // A logo blue close to tldraw's: the blue dot.
+    expect(effectiveNoteColor('logo', THEMES.light, ['#4060e0'])).toBe('blue')
+    // No readable logo colour: blue.
+    expect(effectiveNoteColor('logo', THEMES.light, ['#ff3c00'])).toBe('blue')
+    // A distinct, readable logo colour is its own dot.
+    expect(effectiveNoteColor('logo', THEMES.light, ['#0b6e4f'])).toBe('logo')
+    for (const theme of [THEMES.light, THEMES.dark]) {
+      for (const brand of [['#1d1d1d'], ['#ffffff'], ['#4060e0'], ['#ff3c00'], ['#0b6e4f'], []]) {
+        for (const choice of ['ink', 'blue', 'violet', 'logo'] as const) {
+          const chosen = noteColorOptions(theme, brand).find((o) => o.id === effectiveNoteColor(choice, theme, brand))
+          expect(chosen?.color).toBe(noteColor(choice, theme, brand))
+        }
+      }
+    }
   })
 })
 

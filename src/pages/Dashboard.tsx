@@ -42,17 +42,25 @@ export function Dashboard() {
     refresh()
   }
 
+  // The toast waits while the pointer or focus is on it, so there's always time to reach Undo.
+  const [holdToast, setHoldToast] = useState(false)
+  const undoRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!deleted) return
+    undoRef.current?.focus()
+  }, [deleted])
+  useEffect(() => {
+    if (!deleted || holdToast) return
     const t = setTimeout(() => setDeleted(null), UNDO_MS)
     return () => clearTimeout(t)
-  }, [deleted])
+  }, [deleted, holdToast])
 
+  const searching = Boolean(projects && projects.length >= SEARCH_FROM)
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    if (!projects || !q) return projects
+    if (!projects || !q || !searching) return projects
     return projects.filter((p) => p.name.toLowerCase().includes(q))
-  }, [projects, query])
+  }, [projects, query, searching])
 
   return (
     <div className="dashboard">
@@ -69,7 +77,7 @@ export function Dashboard() {
       <main className="dash">
         <div className="dash-heading">
           <h1>Announcements</h1>
-          {projects && projects.length >= SEARCH_FROM && (
+          {searching && (
             <input className="input search" type="search" placeholder="Search" aria-label="Search announcements" value={query} onChange={(e) => setQuery(e.target.value)} />
           )}
         </div>
@@ -109,9 +117,18 @@ export function Dashboard() {
       </main>
 
       {deleted && (
-        <div className="toast" role="status">
+        <div
+          className="toast"
+          role="status"
+          onPointerEnter={() => setHoldToast(true)}
+          onPointerLeave={() => setHoldToast(false)}
+          onFocus={() => setHoldToast(true)}
+          onBlur={() => setHoldToast(false)}
+        >
           Deleted {deleted.project.name}
-          <button onClick={undo}>Undo</button>
+          <button ref={undoRef} onClick={undo}>
+            Undo
+          </button>
         </div>
       )}
     </div>
@@ -130,6 +147,7 @@ function Card({ project, onDuplicate, onDelete }: { project: ProjectRecord; onDu
   const imRef = useRef<HTMLSpanElement>(null)
   const width = useWidth(imRef)
   const loading = useRef(false)
+  const hovered = useRef(false)
 
   useEffect(() => {
     if (!project.thumbnail) return
@@ -149,7 +167,10 @@ function Card({ project, onDuplicate, onDelete }: { project: ProjectRecord; onDu
   }
 
   useEffect(() => {
-    if (!menuOpen) return
+    if (!menuOpen) {
+      if (!hovered.current && !document.activeElement?.closest('.card.active')) setActive(false)
+      return
+    }
     const close = () => setMenuOpen(false)
     window.addEventListener('click', close)
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false)
@@ -167,8 +188,14 @@ function Card({ project, onDuplicate, onDelete }: { project: ProjectRecord; onDu
   return (
     <div
       className={`card${active ? ' active' : ''}`}
-      onPointerEnter={wake}
-      onPointerLeave={() => !menuOpen && setActive(false)}
+      onPointerEnter={() => {
+        hovered.current = true
+        wake()
+      }}
+      onPointerLeave={() => {
+        hovered.current = false
+        if (!menuOpen) setActive(false)
+      }}
       onFocus={wake}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setActive(false)}
     >
