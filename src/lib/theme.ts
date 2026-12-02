@@ -20,6 +20,26 @@ export const PALETTE = {
 
 export type PaletteName = keyof typeof PALETTE
 
+/**
+ * tldraw's shape palette in dark mode: tldraw lightens some colours on a dark canvas (blue,
+ * yellow, orange, the light colours) and keeps others. From tldraw's default themes,
+ * packages/editor/src/lib/editor/managers/ThemeManager/defaultThemes.ts, checked 2 Dec 2026.
+ */
+export const DARK_PALETTE: Record<PaletteName, string> = {
+  black: '#f2f2f2',
+  grey: '#9398b0',
+  'light-violet': '#e599f7',
+  violet: '#ae3ec9',
+  blue: '#4f72fc',
+  'light-blue': '#4dabf7',
+  yellow: '#ffc034',
+  orange: '#f76707',
+  green: '#099268',
+  'light-green': '#40c057',
+  'light-red': '#ff8787',
+  red: '#e03131',
+}
+
 export interface Theme {
   name: 'light' | 'dark'
   background: string
@@ -28,6 +48,8 @@ export interface Theme {
   selection: string
   eraser: string
   highlight: string
+  /** tldraw's shape colours as tldraw draws them on this canvas. */
+  palette: Record<PaletteName, string>
 }
 
 export const THEMES: Record<'light' | 'dark', Theme> = {
@@ -39,6 +61,7 @@ export const THEMES: Record<'light' | 'dark', Theme> = {
     selection: '#3182ed',
     eraser: 'rgba(0, 0, 0, 0.1)',
     highlight: 'rgba(255, 221, 0, 0.55)',
+    palette: PALETTE,
   },
   dark: {
     name: 'dark',
@@ -48,6 +71,7 @@ export const THEMES: Record<'light' | 'dark', Theme> = {
     selection: '#4f8ff5',
     eraser: 'rgba(255, 255, 255, 0.14)',
     highlight: 'rgba(255, 208, 0, 0.5)',
+    palette: DARK_PALETTE,
   },
 }
 

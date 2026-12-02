@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { THEMES } from '../theme'
-import { cornerMarkState, landingMarks, landingMarkState } from './common'
+import { cornerMarkState, landingMarks, landingMarkState, markColour } from './common'
 import { layoutText, type CaptionPosition } from './caption'
 import { canvasUiLayout } from './canvasUi'
 import { noteBounds } from './note'
@@ -188,5 +188,18 @@ describe('cornerMarkState', () => {
 
   it('has finished drawing all three before the loop ends for the latest possible start', () => {
     for (const i of [0, 1, 2]) expect(cornerMarkState(7.99, 7.55, i)).toEqual({ head: 1, tail: 0, alpha: 1 })
+  })
+})
+
+describe('celebration line colours', () => {
+  const line = { start: { x: 0, y: 0 }, dir: { x: 1, y: 0 }, len: 10, bend: 0, tone: 'yellow' } as const
+
+  it('are tldraw’s shape colours, in the light or dark version to match the canvas', () => {
+    expect(markColour(line, THEMES.light, 'tldraw', '#123456')).toBe('#f1ac4b')
+    expect(markColour(line, THEMES.dark, 'tldraw', '#123456')).toBe('#ffc034')
+  })
+
+  it('are the logo’s colour when that is chosen (the lab), on either canvas', () => {
+    expect(markColour(line, THEMES.dark, 'logo', '#123456')).toBe('#123456')
   })
 })

@@ -1,13 +1,12 @@
 import { clamp, easeInCubic, easeInOutCubic, easeInOutSine, progress, seededRandom, type Vec } from '../motion'
 import { densify, drawStroke, pointAlong, strokePath, wobble } from '../strokes'
-import { PALETTE } from '../theme'
 import { CELEBRATE_PARAM, tldrawCursor } from './common'
 import { beats, contours, drawLogo, drawPolylines, hatchSegments, memo, polyline, sampleGrid, stageAt, totalLength, type Env, type LabVariant, type Params, type Polyline } from './kit'
 
 function inkColor(env: Env, p: Params): string {
   if (p.ink === 'logo') return env.brand
-  if (p.ink === 'blue') return PALETTE.blue
-  if (p.ink === 'red') return PALETTE.red
+  if (p.ink === 'blue') return env.theme.palette.blue
+  if (p.ink === 'red') return env.theme.palette.red
   return env.theme.ink
 }
 

@@ -1,7 +1,7 @@
 import { drawCursor } from '../cursor'
 import { clamp, easeInOutCubic, easeOutExpo, lerpVec, progress, seededRandom, spline, type Vec } from '../motion'
 import { densify, drawStroke, partialPoints, wobble } from '../strokes'
-import { PALETTE, TLDRAW_CURSOR_COLOR } from '../theme'
+import { TLDRAW_CURSOR_COLOR, type PaletteName, type Theme } from '../theme'
 import { canvasUiLayout } from './canvasUi'
 import { OUT_START, TEXT_FADE_OUT, type Beats, type Env, type ParamDef, type Rect } from './kit'
 
@@ -113,9 +113,10 @@ const CORNER_CLEARANCE = 0.035
 const CORNER_LENGTH = 0.1
 const MARK_GROW = 0.18
 const MARK_TOTAL = 0.6
-const MARK_COLOURS = [PALETTE.blue, PALETTE.orange, PALETTE.violet, PALETTE.green, PALETTE.red, PALETTE.yellow]
+/** tldraw shape colours, by name, so each is drawn in tldraw's light or dark version to suit the canvas. */
+const MARK_COLOURS: PaletteName[] = ['blue', 'orange', 'violet', 'green', 'red', 'yellow']
 /** The single set opposite a note is one colour, as in the user's sketch. */
-const CORNER_COLOUR = PALETTE.yellow
+const CORNER_COLOUR: PaletteName = 'yellow'
 
 export const CELEBRATE_PARAM: ParamDef = {
   kind: 'select',
@@ -164,7 +165,13 @@ export interface LandingMark {
   dir: Vec
   len: number
   bend: number
-  color: string
+  /** The tldraw shape colour it's drawn in (see `markColour`). */
+  tone: PaletteName
+}
+
+/** A line's colour: its tldraw shape colour in the canvas's light or dark version, or the logo's colour when that's chosen (the lab). */
+export function markColour(mark: Pick<LandingMark, 'tone'>, theme: Theme, mode: string, brand: string): string {
+  return mode === 'logo' ? brand : theme.palette[mark.tone]
 }
 
 /** Where the landing marks go for this layout, at full stretch. */
@@ -198,7 +205,7 @@ export function landingMarks(env: Pick<Env, 'W' | 'H' | 'S' | 'rect' | 'seed' | 
       const angle = base + a + (rand() - 0.5) * 0.12
       const dir = { x: Math.cos(angle), y: Math.sin(angle) }
       const start = { x: corner.x + dir.x * S * CORNER_CLEARANCE * fit, y: corner.y + dir.y * S * CORNER_CLEARANCE * fit }
-      out.push({ start, dir, len: S * CORNER_LENGTH * fit * (0.85 + 0.3 * rand()), bend: 0.06, color: CORNER_COLOUR })
+      out.push({ start, dir, len: S * CORNER_LENGTH * fit * (0.85 + 0.3 * rand()), bend: 0.06, tone: CORNER_COLOUR })
     }
     return out
   }
@@ -220,7 +227,7 @@ export function landingMarks(env: Pick<Env, 'W' | 'H' | 'S' | 'rect' | 'seed' | 
       const angle = base + a + (rand() - 0.5) * 0.1
       const dir = { x: Math.cos(angle), y: Math.sin(angle) }
       const reach = Math.min(hw / Math.max(Math.abs(dir.x), 1e-6), hh / Math.max(Math.abs(dir.y), 1e-6))
-      out.push({ start: { x: cx + dir.x * reach, y: cy + dir.y * reach }, dir, len: S * MARK_LENGTH * fit, bend: 0, color: MARK_COLOURS[i++ % MARK_COLOURS.length] })
+      out.push({ start: { x: cx + dir.x * reach, y: cy + dir.y * reach }, dir, len: S * MARK_LENGTH * fit, bend: 0, tone: MARK_COLOURS[i++ % MARK_COLOURS.length] })
     }
   }
   return out
@@ -252,7 +259,7 @@ export function drawLandingMarks(ctx: CanvasRenderingContext2D, env: Env, t: num
     }
     ctx.save()
     ctx.globalAlpha *= state.alpha ?? 1
-    drawStroke(ctx, pts, { size: width, color: mode === 'logo' ? env.brand : m.color, thinning: 0.3 })
+    drawStroke(ctx, pts, { size: width, color: markColour(m, env.theme, mode, env.brand), thinning: 0.3 })
     ctx.restore()
   }
 }

@@ -1,6 +1,5 @@
 import { SANS_FONT } from '../assets'
 import { clamp, easeInOutCubic, seededRandom } from '../motion'
-import { PALETTE } from '../theme'
 import { CELEBRATE_PARAM } from './common'
 import { beats, drawLogo, memo, stageAt, type Env, type LabVariant } from './kit'
 
@@ -29,7 +28,9 @@ function buildBoard(env: Env, density: number, mode: BoardMode): Item[] {
   const cy = env.H / 2
   // Items fade in as the camera pulls back, so they can sit close to the logo.
   const base = Math.hypot(env.W, env.H) * 0.42
-  const colors = [PALETTE.blue, PALETTE.violet, PALETTE.green, PALETTE.orange, PALETTE.red, PALETTE['light-blue']]
+  // tldraw's shape colours, in its light or dark version to suit the canvas.
+  const pal = env.theme.palette
+  const colors = [pal.blue, pal.violet, pal.green, pal.orange, pal.red, pal['light-blue']]
   for (let ring = 0; ring < 5; ring++) {
     const d = base * Math.pow(2.6, ring)
     const size = env.S * 0.36 * Math.pow(2.3, ring)
