@@ -4,7 +4,7 @@ import { hashString } from '../motion'
 import { resolveTheme } from '../theme'
 import { NAME_MAX_LENGTH, type Settings } from '../types'
 import { canvasUiLayout } from './canvasUi'
-import { layoutWithCaption, measureCaption } from './caption'
+import { layoutText, measureCaption } from './caption'
 import { placeLogo, type Env } from './kit'
 
 const cache = new Map<string, Env>()
@@ -36,7 +36,14 @@ export function buildEnv(W: number, H: number, settings: Settings, logo: Prepare
   const theme = resolveTheme(s.theme, logo)
   const seed = hashString(`${logo.width}x${logo.height}:${logo.brandColors.join()}`)
   const reserve = s.canvasUi ? canvasUiLayout(W, H).reserve : 0
-  const placed = layoutWithCaption(W, H, placeLogo(W, H, logo, s.logoSize), s.captionText, s.captionSize, s.captionPosition, measureCaption, reserve)
+  const placed = layoutText(
+    W,
+    H,
+    placeLogo(W, H, logo, s.logoSize),
+    { text: s.captionText, size: s.captionSize, position: s.captionPosition, style: 'plain', color: theme.ink, credit: false },
+    { plain: measureCaption, hand: measureCaption, credit: measureCaption },
+    reserve,
+  )
   const env: Env = {
     W,
     H,

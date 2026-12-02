@@ -26,7 +26,7 @@ export type ParamDef =
 
 export type Params = Record<string, ParamValue>
 
-/** An optional line of text under the logo. The lab draws it, not the variants. */
+/** A line of text centred under or over the logo: the plain caption, or "× tldraw". Drawn by the frame, not the animations. */
 export interface Caption {
   text: string
   /** Font size in frame pixels. */
@@ -35,6 +35,25 @@ export interface Caption {
   x: number
   /** Top of the line. */
   y: number
+}
+
+/** Handwritten text with an arrow to the logo, like a note on a tldraw canvas. */
+export interface Note {
+  text: string
+  /** Font size in frame pixels. */
+  size: number
+  /** Centre of the text. */
+  x: number
+  y: number
+  /** Width of the text at `size`. */
+  width: number
+  /** Tilt, in radians. */
+  angle: number
+  color: string
+  /** The arrow's shaft, from the note to the logo. */
+  arrow: Vec[]
+  /** The two strokes of the arrowhead, each from the tip outwards. */
+  heads: [Vec[], Vec[]]
 }
 
 export interface Env {
@@ -53,6 +72,10 @@ export interface Env {
   /** Per-environment cache for expensive set-up (paths, grids). */
   cache: Map<string, unknown>
   caption?: Caption | null
+  /** "× tldraw" under the logo. */
+  credit?: Caption | null
+  /** Handwritten text with an arrow to the logo, instead of a plain caption. */
+  note?: Note | null
   /** The tldraw toolbar is shown, so an animation can use it (for example, click delete). */
   ui?: boolean
 }

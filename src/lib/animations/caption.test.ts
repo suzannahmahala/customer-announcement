@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { captionAlpha, captionTooSmall, layoutWithCaption } from './caption'
+import { captionAlpha, captionTooSmall, layoutText, type CaptionPosition, type CaptionSize, type Measures } from './caption'
+import type { Rect } from './kit'
 
 /** Stand-in for canvas text measuring: every character is half the font size wide. */
 const measure = (text: string, fontSize: number) => text.length * fontSize * 0.5
 const W = 1920
 const H = 1080
 const art = { x: 623, y: 428, w: 673, h: 224 }
+const measures: Measures = { plain: measure, hand: measure, credit: measure }
+
+/** The plain caption layout, as before "× tldraw" and handwritten notes. */
+function layoutWithCaption(W: number, H: number, art: Rect, text: string, size: CaptionSize, position: CaptionPosition, _m: unknown, reserve = 0) {
+  return layoutText(W, H, art, { text, size, position, style: 'plain', color: '#000', credit: false }, measures, reserve)
+}
 
 describe('captionAlpha', () => {
   it('keeps "always" text fully visible all loop', () => {
@@ -77,6 +84,30 @@ describe('layoutWithCaption', () => {
       expect(caption).toBeNull()
       expect(rect).toEqual(art)
     }
+  })
+})
+
+describe('"× tldraw"', () => {
+  const spec = { text: '', size: 'medium', position: 'below', style: 'plain', color: '#000', credit: true } as const
+
+  it('puts "× tldraw" centred under the logo', () => {
+    const { rect, credit, caption } = layoutText(W, H, art, spec, measures)
+    expect(caption).toBeNull()
+    expect(credit!.text).toBe('× tldraw')
+    expect(credit!.x).toBeCloseTo(rect.x + rect.w / 2, 5)
+    expect(credit!.y).toBeGreaterThanOrEqual(rect.y + rect.h)
+  })
+
+  it('stacks the logo, "× tldraw", then text below', () => {
+    const { rect, credit, caption } = layoutText(W, H, art, { ...spec, text: 'Welcome, Replit!' }, measures)
+    expect(credit!.y).toBeGreaterThanOrEqual(rect.y + rect.h)
+    expect(caption!.y).toBeGreaterThanOrEqual(credit!.y + credit!.size)
+  })
+
+  it('keeps text above when "× tldraw" is below', () => {
+    const { rect, credit, caption } = layoutText(W, H, art, { ...spec, text: 'Welcome, Replit!', position: 'above' }, measures)
+    expect(caption!.y + caption!.size).toBeLessThanOrEqual(rect.y)
+    expect(credit!.y).toBeGreaterThanOrEqual(rect.y + rect.h)
   })
 })
 
