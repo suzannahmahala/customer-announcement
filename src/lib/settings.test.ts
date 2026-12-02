@@ -53,6 +53,10 @@ describe('migrateSettings', () => {
     expect(s.captionColor).toBe('blue')
   })
 
+  it('keeps the violet handwriting colour', () => {
+    expect(migrateSettings({ captionColor: 'violet' }).captionColor).toBe('violet')
+  })
+
   it('drops "× tldraw", which was taken out again on 2 Dec 2026', () => {
     expect(migrateSettings({ tldrawCredit: true })).not.toHaveProperty('tldrawCredit')
   })

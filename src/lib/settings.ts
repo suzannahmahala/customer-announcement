@@ -29,7 +29,7 @@ export function migrateSettings(raw: unknown): Settings {
     captionSize: pick(r.captionSize, ['small', 'medium', 'large'], DEFAULT_SETTINGS.captionSize),
     captionPosition: pick(r.captionPosition, ['below', 'above'], DEFAULT_SETTINGS.captionPosition),
     captionStyle: pick(r.captionStyle, ['plain', 'handwritten'], DEFAULT_SETTINGS.captionStyle),
-    captionColor: pick(r.captionColor, ['blue', 'logo', 'ink'], DEFAULT_SETTINGS.captionColor),
+    captionColor: pick(r.captionColor, ['ink', 'blue', 'violet', 'logo'], DEFAULT_SETTINGS.captionColor),
     formats: Array.isArray(r.formats) ? r.formats.filter((f): f is string => typeof f === 'string') : [...DEFAULT_SETTINGS.formats],
     previewFormat: typeof r.previewFormat === 'string' ? r.previewFormat : DEFAULT_SETTINGS.previewFormat,
   }

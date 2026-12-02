@@ -18,19 +18,51 @@ export const NOTE_ANGLE = 0
 /** Half the height of the text's box, as a share of the font size, with room for ascenders and descenders. */
 const HALF_HEIGHT = 0.62
 
+/** Text contrast every handwriting colour must reach against the canvas (WCAG AA). */
+const READABLE = 4.5
+
+/** The readable versions of the fixed colours: tldraw's own on light, their lighter versions on dark. */
+function fixedColors(theme: Theme): Record<'ink' | 'blue' | 'violet', string> {
+  const dark = theme.name === 'dark'
+  return { ink: theme.ink, blue: dark ? PALETTE['light-blue'] : PALETTE.blue, violet: dark ? PALETTE['light-violet'] : PALETTE.violet }
+}
+
+/** The first of the logo's colours that reads on the canvas, if any. */
+function readableBrandColor(theme: Theme, brandColors: string[]): string | null {
+  const background = hexToRgb(theme.background)
+  return brandColors.find((c) => contrastRatio(hexToRgb(c), background) >= READABLE) ?? null
+}
+
 /**
- * The note's colour. "blue" is tldraw's blue, or its lighter blue on a dark canvas, where the
- * darker one is hard to read. "logo" is the first of the logo's colours that reads on the
- * canvas (3:1 contrast or more), or the blue if none does. "ink" is the canvas ink.
+ * The note's colour, in its readable version for the canvas: the ink; tldraw's blue or violet
+ * (lighter on a dark canvas, where the darker ones are hard to read); or the first of the logo's
+ * colours with at least 4.5:1 contrast, falling back to the blue if none has.
  */
 export function noteColor(choice: NoteColor, theme: Theme, brandColors: string[]): string {
-  const blue = theme.name === 'dark' ? PALETTE['light-blue'] : PALETTE.blue
-  if (choice === 'ink') return theme.ink
-  if (choice === 'logo') {
-    const background = hexToRgb(theme.background)
-    return brandColors.find((c) => contrastRatio(hexToRgb(c), background) >= 3) ?? blue
+  const fixed = fixedColors(theme)
+  if (choice === 'logo') return readableBrandColor(theme, brandColors) ?? fixed.blue
+  return fixed[choice] ?? fixed.blue
+}
+
+/**
+ * The colours to offer for handwritten text on this canvas, each in its readable version. The
+ * logo's colour is offered only when it reads on the canvas and isn't the same as one of the
+ * others (a black wordmark on a light canvas is already the ink).
+ */
+export function noteColorOptions(theme: Theme, brandColors: string[]): { id: NoteColor; color: string }[] {
+  const fixed = fixedColors(theme)
+  const options: { id: NoteColor; color: string }[] = [
+    { id: 'ink', color: fixed.ink },
+    { id: 'blue', color: fixed.blue },
+    { id: 'violet', color: fixed.violet },
+  ]
+  const brand = readableBrandColor(theme, brandColors)
+  const distinct = (a: string, b: string) => {
+    const [x, y] = [hexToRgb(a), hexToRgb(b)]
+    return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) > 60
   }
-  return blue
+  if (brand && options.every((o) => distinct(o.color, brand))) options.push({ id: 'logo', color: brand })
+  return options
 }
 
 export function noteFont(size: number) {

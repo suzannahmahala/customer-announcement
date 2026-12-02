@@ -3,7 +3,7 @@ import { FORMATS } from '../types'
 import { layoutText, type CaptionPosition, type CaptionSize, type Measures } from './caption'
 import { canvasUiLayout } from './canvasUi'
 import { placeLogo, type Rect } from './kit'
-import { noteBounds, noteColor, noteFinish, noteState } from './note'
+import { noteBounds, noteColor, noteColorOptions, noteFinish, noteState } from './note'
 import { landingMarks } from './common'
 import { PALETTE, THEMES } from '../theme'
 import type { Vec } from '../motion'
@@ -198,9 +198,11 @@ describe('noteState', () => {
 })
 
 describe('noteColor', () => {
-  it('uses tldraw blue, or its lighter blue on a dark canvas', () => {
+  it('uses tldraw blue and violet, or their lighter versions on a dark canvas', () => {
     expect(noteColor('blue', THEMES.light, [])).toBe(PALETTE.blue)
     expect(noteColor('blue', THEMES.dark, [])).toBe(PALETTE['light-blue'])
+    expect(noteColor('violet', THEMES.light, [])).toBe(PALETTE.violet)
+    expect(noteColor('violet', THEMES.dark, [])).toBe(PALETTE['light-violet'])
   })
 
   it('uses the canvas ink for "ink"', () => {
@@ -208,15 +210,39 @@ describe('noteColor', () => {
     expect(noteColor('ink', THEMES.dark, ['#ff3c00'])).toBe(THEMES.dark.ink)
   })
 
-  it('uses the first logo colour that is readable on the canvas', () => {
-    expect(noteColor('logo', THEMES.light, ['#ff3c00'])).toBe('#ff3c00')
+  it('uses the first logo colour with at least 4.5:1 contrast on the canvas', () => {
+    expect(noteColor('logo', THEMES.light, ['#0b6e4f'])).toBe('#0b6e4f')
     // A yellow icon with a black wordmark: the yellow is too faint on a light canvas.
     expect(noteColor('logo', THEMES.light, ['#f1ac4b', '#1d1d1d'])).toBe('#1d1d1d')
   })
 
   it('falls back to the blue when no logo colour is readable on the canvas', () => {
-    expect(noteColor('logo', THEMES.light, ['#f1ac4b'])).toBe(PALETTE.blue)
+    // Replit's orange is 3.4:1 on the light canvas: below 4.5:1.
+    expect(noteColor('logo', THEMES.light, ['#ff3c00'])).toBe(PALETTE.blue)
     expect(noteColor('logo', THEMES.dark, ['#1d2b50'])).toBe(PALETTE['light-blue'])
     expect(noteColor('logo', THEMES.light, [])).toBe(PALETTE.blue)
+  })
+})
+
+describe('noteColorOptions', () => {
+  const ids = (o: { id: string }[]) => o.map((x) => x.id)
+
+  it('offers ink, blue and violet in their readable versions for each canvas', () => {
+    expect(noteColorOptions(THEMES.light, [])).toEqual([
+      { id: 'ink', color: THEMES.light.ink },
+      { id: 'blue', color: PALETTE.blue },
+      { id: 'violet', color: PALETTE.violet },
+    ])
+    expect(noteColorOptions(THEMES.dark, []).map((o) => o.color)).toEqual([THEMES.dark.ink, PALETTE['light-blue'], PALETTE['light-violet']])
+  })
+
+  it('offers the logo colour only when it reads on the canvas and differs from the others', () => {
+    expect(ids(noteColorOptions(THEMES.light, ['#0b6e4f']))).toEqual(['ink', 'blue', 'violet', 'logo'])
+    expect(noteColorOptions(THEMES.light, ['#0b6e4f'])[3].color).toBe('#0b6e4f')
+    // Too faint on light.
+    expect(ids(noteColorOptions(THEMES.light, ['#ff3c00']))).toEqual(['ink', 'blue', 'violet'])
+    // The same as the ink.
+    expect(ids(noteColorOptions(THEMES.light, ['#1d1d1d']))).toEqual(['ink', 'blue', 'violet'])
+    expect(ids(noteColorOptions(THEMES.dark, ['#ffffff']))).toEqual(['ink', 'blue', 'violet'])
   })
 })

@@ -9,8 +9,8 @@ export type CaptionMode = 'fade' | 'always'
 export type CaptionPosition = 'below' | 'above'
 /** Plain: a line of text in the sans. Handwritten: a tilted note in tldraw's handwriting with an arrow to the logo. */
 export type CaptionStyle = 'plain' | 'handwritten'
-/** The handwritten note's colour: tldraw blue, the logo's colour, or the canvas ink. */
-export type NoteColor = 'blue' | 'logo' | 'ink'
+/** The handwritten note's colour: the canvas ink, tldraw blue or violet, or the logo's colour. */
+export type NoteColor = 'ink' | 'blue' | 'violet' | 'logo'
 
 /** Text height as a share of the frame's short side, as in the original prototype. */
 const CAPTION_SIZES: Record<CaptionSize, number> = { small: 0.034, medium: 0.046, large: 0.06 }
