@@ -74,16 +74,16 @@ describe('landingMarkState', () => {
     expect(late.head).toBeGreaterThanOrEqual(late.tail)
   })
 
-  it('eases in and out as the marks grow and as they fly off', () => {
+  it('eases out exponentially as the marks grow and as they fly off', () => {
     // Growing: 0 to 0.18 s after landing. Flying off: 0.18 to 0.6 s.
-    const growStart = landingMarkState(4 + 0.018, 4)!.head
-    const growEnd = landingMarkState(4 + 0.162, 4)!.head
-    expect(growStart).toBeLessThan(0.1)
-    expect(growEnd).toBeGreaterThan(0.9)
-    const flyStart = landingMarkState(4 + 0.18 + 0.042, 4)!.tail
-    const flyEnd = landingMarkState(4 + 0.18 + 0.378, 4)!.tail
-    expect(flyStart).toBeLessThan(0.1)
-    expect(flyEnd).toBeGreaterThan(0.9)
+    // An exponential ease-out covers half the distance in the first tenth of the time,
+    // and nearly all of it by halfway.
+    const grow = (f: number) => landingMarkState(4 + 0.18 * f, 4)!.head
+    const fly = (f: number) => landingMarkState(4 + 0.18 + 0.42 * f, 4)!.tail
+    expect(grow(0.1)).toBeCloseTo(0.5, 2)
+    expect(grow(0.5)).toBeGreaterThan(0.96)
+    expect(fly(0.1)).toBeCloseTo(0.5, 2)
+    expect(fly(0.5)).toBeGreaterThan(0.96)
   })
 
   it('has finished well before the loop point for the latest possible landing', () => {

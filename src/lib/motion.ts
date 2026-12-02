@@ -18,6 +18,8 @@ export function progress(t: number, start: number, end: number): number {
 export const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 export const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3)
 export const easeInCubic = (t: number) => t * t * t
+/** Exponential ease-out: covers half the distance in the first tenth of the time, then settles. */
+export const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t))
 export const easeInOutSine = (t: number) => -(Math.cos(Math.PI * t) - 1) / 2
 
 /**

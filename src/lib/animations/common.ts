@@ -1,5 +1,5 @@
 import { drawCursor } from '../cursor'
-import { clamp, easeInOutCubic, lerpVec, progress, seededRandom, spline, type Vec } from '../motion'
+import { clamp, easeInOutCubic, easeOutExpo, lerpVec, progress, seededRandom, spline, type Vec } from '../motion'
 import { densify, drawStroke, partialPoints, wobble } from '../strokes'
 import { PALETTE, TLDRAW_CURSOR_COLOR } from '../theme'
 import type { Beats, Env, ParamDef, Rect } from './kit'
@@ -124,10 +124,10 @@ export const CELEBRATE_PARAM: ParamDef = {
 export function landingMarkState(t: number, at: number): { head: number; tail: number } | null {
   const local = t - at
   if (local < 0 || local >= MARK_TOTAL) return null
-  // Both ease in and out: each mark starts growing gently, speeds up, and settles at full
-  // length; then its tail sets off gently, speeds up, and slows as it catches the head.
-  const head = easeInOutCubic(clamp(local / MARK_GROW))
-  const tail = easeInOutCubic(clamp((local - MARK_GROW) / (MARK_TOTAL - MARK_GROW)))
+  // Both stages ease out exponentially: each mark shoots out and settles at full length, then
+  // its tail shoots after the head and slows as it catches up.
+  const head = easeOutExpo(clamp(local / MARK_GROW))
+  const tail = easeOutExpo(clamp((local - MARK_GROW) / (MARK_TOTAL - MARK_GROW)))
   return { head, tail }
 }
 
@@ -148,6 +148,7 @@ export function drawLandingMarks(ctx: CanvasRenderingContext2D, env: Env, t: num
   const hw = r.w / 2 + S * MARK_CLEARANCE * fit
   const hh = r.h / 2 + S * MARK_CLEARANCE * fit
   const len = S * MARK_LENGTH * fit
+  const width = S * 0.0075
   const spread = [-0.55, 0, 0.55]
   const rand = seededRandom(env.seed + 77)
   let i = 0
@@ -159,7 +160,9 @@ export function drawLandingMarks(ctx: CanvasRenderingContext2D, env: Env, t: num
       const o = { x: cx + dir.x * reach, y: cy + dir.y * reach }
       const from = state.tail * len
       const to = state.head * len
-      if (to - from > S * 0.002) {
+      // Gone once it is shorter than it is wide: the slow end of the ease would otherwise leave
+      // a dot on screen.
+      if (to - from > width) {
         const pts = densify(
           [
             { x: o.x + dir.x * from, y: o.y + dir.y * from },
@@ -168,7 +171,7 @@ export function drawLandingMarks(ctx: CanvasRenderingContext2D, env: Env, t: num
           S * 0.004,
         )
         const color = mode === 'logo' ? env.brand : MARK_COLOURS[i % MARK_COLOURS.length]
-        drawStroke(ctx, pts, { size: S * 0.0075, color, thinning: 0.3 })
+        drawStroke(ctx, pts, { size: width, color, thinning: 0.3 })
       }
       i++
     }
