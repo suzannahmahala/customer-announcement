@@ -80,7 +80,7 @@ Every loop holds the finished logo across the loop point: the animation starts l
 - **Zoom** (`zoom.ts`): the camera pulls back to show a whole canvas of frames and shapes, then zooms back in.
 - **Plotter**, shown as Drawn (`plotter.ts`): the logo is drawn loosely by hand, wobbly outlines first, then each part is scribbled in turn, left to right, with close diagonal lines inside its outline, as in tldraw's customer posts on X. The real logo then fades in exactly over the drawing. The other style is Precise, a pen plotter. The toolbar shows the draw tool while it draws, and the paper feeds out to loop.
 
-When the logo lands, a quick burst of hand-drawn marks in tldraw's colours celebrates it (`common.ts`; shown in the editor as "Celebration lines", which turns it off). The toolbar's active tool follows each animation (select, eraser, highlighter, hand, draw), and Dragged in deletes the logo with the action bar's delete button.
+When the logo lands, a quick burst of hand-drawn marks in tldraw's colours celebrates it (`common.ts`; shown in the editor as "Celebration lines", which turns it off). The toolbar's active tool follows each animation (select, eraser, highlighter, hand, draw), and Dragged in deletes the logo with the action bar's delete button. Cursors and their name tags use tldraw's own collaborator colours (`COLLABORATOR_COLORS` in `theme.ts`): violet-blue for "tldraw", and for the customer the one nearest the logo's colour (tldraw's orange for black, white and grey logos, and for very dark colours).
 
 Pixel resolve (`pixels.ts`) and Shapes (`shapes.ts`) are set aside for now: their code is kept but they aren't offered.
 
