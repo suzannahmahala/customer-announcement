@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Dots, Plus } from '../components/icons'
 import { LivePreview } from '../components/LivePreview'
 import { NEW_NAME } from '../components/editor/TopBar'
+import { NO_HOVER, useMediaQuery } from '../components/useMediaQuery'
 import { useWidth } from '../components/useWidth'
 import { createProject, deleteProject, duplicateProject, getLogo, listProjects, restoreProject } from '../lib/db'
 import { addExamplesOnFirstVisit } from '../lib/examples'
@@ -83,6 +84,7 @@ export function Dashboard() {
       <main className="dash">
         <div className="dash-heading">
           <h1>Announcements</h1>
+          <p className="dash-phone-note">You can watch them here. To make or edit one, use a computer.</p>
           {searching && (
             <input className="input search" type="search" placeholder="Search" aria-label="Search announcements" value={query} onChange={(e) => setQuery(e.target.value)} />
           )}
@@ -156,6 +158,8 @@ function Card({ project, onDuplicate, onDelete }: { project: ProjectRecord; onDu
   const width = useWidth(imRef)
   const loading = useRef(false)
   const hovered = useRef(false)
+  // Touch screens have no hover, so every card plays while it's on screen.
+  const noHover = useMediaQuery(NO_HOVER)
 
   useEffect(() => {
     if (!project.thumbnail) return
@@ -175,8 +179,14 @@ function Card({ project, onDuplicate, onDelete }: { project: ProjectRecord; onDu
   }
 
   useEffect(() => {
+    if (noHover) wake()
+    // `wake` only loads the logo once; run again only if hover becomes unavailable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noHover])
+
+  useEffect(() => {
     if (!menuOpen) {
-      if (!hovered.current && !document.activeElement?.closest('.card.active')) setActive(false)
+      if (!noHover && !hovered.current && !document.activeElement?.closest('.card.active')) setActive(false)
       return
     }
     const close = () => setMenuOpen(false)
@@ -187,7 +197,7 @@ function Card({ project, onDuplicate, onDelete }: { project: ProjectRecord; onDu
       window.removeEventListener('click', close)
       window.removeEventListener('keydown', onKey)
     }
-  }, [menuOpen])
+  }, [menuOpen, noHover])
 
   // The dashboard plays the landscape loop, as the stills are landscape.
   const settings = useMemo(() => ({ ...project.settings, customerName: project.settings.customerName.trim() || project.name }), [project])
@@ -202,10 +212,10 @@ function Card({ project, onDuplicate, onDelete }: { project: ProjectRecord; onDu
       }}
       onPointerLeave={() => {
         hovered.current = false
-        if (!menuOpen) setActive(false)
+        if (!menuOpen && !noHover) setActive(false)
       }}
       onFocus={wake}
-      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setActive(false)}
+      onBlur={(e) => !noHover && !e.currentTarget.contains(e.relatedTarget as Node) && setActive(false)}
     >
       <Link to={`/p/${project.id}`} className="card-link">
         <span className="im" ref={imRef}>

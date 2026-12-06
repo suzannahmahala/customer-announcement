@@ -9,6 +9,8 @@ import { MotionOptions } from '../components/editor/MotionOptions'
 import { MotionPicker } from '../components/editor/MotionPicker'
 import { Stage } from '../components/editor/Stage'
 import { NEW_NAME, TopBar, type SaveState } from '../components/editor/TopBar'
+import { PhoneView } from '../components/editor/PhoneView'
+import { NARROW_SCREEN, useMediaQuery } from '../components/useMediaQuery'
 import { ExportPanel, useExports } from '../components/editor/ExportPanel'
 import { captionTooSmall, measureCaption } from '../lib/animations/caption'
 import { hexToRgb } from '../lib/color'
@@ -27,6 +29,9 @@ export function Editor() {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [name, setName] = useState('')
   const [logo, setLogo] = useState<PreparedLogo | null>(null)
+  // On a phone, the video and a note that editing needs a computer, unless asked for the editor.
+  const narrow = useMediaQuery(NARROW_SCREEN)
+  const [editorAnyway, setEditorAnyway] = useState(false)
   const [logoName, setLogoName] = useState<string | null>(null)
   const [logoError, setLogoError] = useState<string | null>(null)
   const [saveState, setSaveState] = useState<SaveState>('saved')
@@ -154,6 +159,7 @@ export function Editor() {
     )
   }
   if (!project || !settings || !renderSettings) return null
+  if (narrow && !editorAnyway) return <PhoneView name={name} settings={renderSettings} logo={logo} onOpenEditor={() => setEditorAnyway(true)} />
 
   const exportFormats = FORMATS.filter((f) => settings.formats.includes(f.id))
   const theme = resolveTheme(settings.theme, logo)

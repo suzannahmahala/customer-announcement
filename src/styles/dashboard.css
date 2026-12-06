@@ -46,6 +46,38 @@
   font-size: 30px;
 }
 
+.dash-phone-note {
+  display: none;
+}
+
+/* Phones: the list works, and says that making and editing need a computer. */
+@media (max-width: 899px) {
+  .dash {
+    padding: 20px 16px 48px;
+  }
+
+  .dash-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .dash-heading h1 {
+    font-size: 26px;
+  }
+
+  .dash-phone-note {
+    display: block;
+    margin: 0;
+    font-size: 14px;
+    color: var(--hint);
+  }
+
+  .dash-top .btn-dark {
+    display: none;
+  }
+}
+
 .dash-heading .search {
   max-width: 260px;
 }
@@ -153,6 +185,17 @@
 .card-menu .menu {
   top: 32px;
   right: 0;
+}
+
+/* Touch screens: every card plays (there's no hover), so none is outlined, and the menu button is always there. */
+@media (hover: none) {
+  .card.active .im {
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.07);
+  }
+
+  .menu-button {
+    opacity: 1;
+  }
 }
 
 .new-card {

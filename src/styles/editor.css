@@ -861,3 +861,80 @@ button.export-thumb:hover {
 .export-button.busy {
   background: #2a2a2e;
 }
+
+/* ── The editor on a phone: the video, and a note that editing needs a computer ── */
+
+.phone-view {
+  min-height: 100%;
+  background: var(--bg);
+}
+
+.phone-top {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.phone-top .back {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius);
+  color: var(--ink);
+}
+
+.phone-top b {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.phone-body {
+  padding: 20px 16px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.phone-video {
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.07);
+  background: var(--canvas);
+  margin-bottom: 12px;
+}
+
+.phone-empty {
+  aspect-ratio: 16 / 9;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.phone-body h1 {
+  font-size: 22px;
+}
+
+.phone-body p {
+  margin: 0;
+  line-height: 1.55;
+  color: var(--text);
+}
+
+.phone-send {
+  margin-top: 8px;
+  height: 44px;
+  justify-content: center;
+}
+
+.phone-anyway {
+  align-self: center;
+  padding: 10px;
+  font-size: 14px;
+}
