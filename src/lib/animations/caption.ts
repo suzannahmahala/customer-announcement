@@ -1,6 +1,7 @@
 import { SANS_FONT } from '../assets'
 import { clamp, easeInOutCubic, type Vec } from '../motion'
 import { LOOP, OUT_START, sizeForLength, TEXT_FADE_OUT, type Caption, type Note, type Rect, type TextSizes } from './kit'
+import { canvasUiLayout } from './canvasUi'
 import { landingMarks } from './common'
 import { arrowFromSide, measureNote, noteBounds, NOTE_SIZE, placeNote } from './note'
 
@@ -71,6 +72,66 @@ export interface TextSpec {
    * of the frame; without them, the logo, arrow and note are centred together. On by default.
    */
   marks?: boolean
+  /** The rows that carry the logo's weight (`PreparedLogo.body`); the layout centres these rather than the outline. */
+  body?: { top: number; bottom: number }
+}
+
+type Layout = { rect: Rect; caption: Caption | null; note: Note | null }
+
+/** The layout moved down by `dy` (up when negative): the logo, the text and the arrow together. */
+function moveBy(out: Layout, dy: number): Layout {
+  if (!dy) return out
+  const move = (p: Vec) => ({ x: p.x, y: p.y + dy })
+  return {
+    rect: { ...out.rect, y: out.rect.y + dy },
+    caption: out.caption && { ...out.caption, y: out.caption.y + dy },
+    note: out.note && { ...out.note, y: out.note.y + dy, arrow: out.note.arrow.map(move), heads: [out.note.heads[0].map(move), out.note.heads[1].map(move)] },
+  }
+}
+
+/** The top and bottom of a handwritten note with its arrow. */
+function noteSpan(note: Note): [number, number] {
+  const b = noteBounds(note)
+  const ys = [...note.arrow, ...note.heads[0], ...note.heads[1]].map((p) => p.y)
+  return [Math.min(b.y, ...ys), Math.max(b.y + b.h, ...ys)]
+}
+
+/** The top and bottom of the logo, the text and the arrow. */
+function extent(out: Layout): { top: number; bottom: number } {
+  let top = out.rect.y
+  let bottom = out.rect.y + out.rect.h
+  if (out.caption) {
+    top = Math.min(top, out.caption.y)
+    bottom = Math.max(bottom, out.caption.y + out.caption.size)
+  }
+  if (out.note) {
+    const [t, b] = noteSpan(out.note)
+    top = Math.min(top, t)
+    bottom = Math.max(bottom, b)
+  }
+  return { top, bottom }
+}
+
+/**
+ * Moves the layout so the logo's body, not its outline, is what's centred (7 Dec 2026): a thin
+ * tail such as a descender otherwise makes the logo look too high. What was centred stays the
+ * same: the logo alone when a handwritten note is balanced by the landing marks, otherwise the
+ * logo with its text. It stays inside the frame and clear of the toolbar strip.
+ */
+function centreOnBody(out: Layout, spec: TextSpec, W: number, H: number, reserve: number): Layout {
+  const body = spec.body
+  if (!body || (body.top <= 0 && body.bottom >= 1)) return out
+  const r = out.rect
+  const others: [number, number][] = []
+  if (out.caption) others.push([out.caption.y, out.caption.y + out.caption.size])
+  if (out.note && spec.marks === false) others.push(noteSpan(out.note))
+  const middle = (top: number, bottom: number) => (Math.min(top, ...others.map((o) => o[0])) + Math.max(bottom, ...others.map((o) => o[1]))) / 2
+  const S = Math.min(W, H)
+  const all = extent(out)
+  let dy = middle(r.y, r.y + r.h) - middle(r.y + body.top * r.h, r.y + body.bottom * r.h)
+  dy = Math.min(dy, H - Math.max(reserve, 0.03 * S) - all.bottom)
+  dy = Math.max(dy, 0.03 * S - all.top)
+  return moveBy(out, dy)
 }
 
 /** Text measurers for the plain caption and the handwritten note. */
@@ -80,18 +141,12 @@ export interface Measures {
 }
 
 /**
- * How far everything moves up when the tldraw toolbar is shown, as a share of the strip kept
- * clear for it. Half would centre the content in the space above the toolbar; the user found
- * that a little high (2 Dec 2026), so it's a third.
- */
-const TOOLBAR_LIFT = 1 / 3
-
-/**
  * Places the logo with its optional text (see `layoutInFrame`). With the tldraw toolbar shown
- * (`reserve` > 0), everything then moves up by a third of the toolbar strip's height, so the
- * space above the content and the space between it and the toolbar look even (2 Dec 2026). The
- * logo, text, arrow and celebration lines move together, and nothing comes closer to the top
- * edge than 3% of the short side.
+ * (`reserve` > 0), everything then moves up to be centred between the top of the frame and the
+ * top of the toolbar, so the gap above the content equals the gap below it (7 Dec 2026, from the
+ * user's measurement; earlier tries, centring above the whole toolbar strip or raising by a third
+ * of it, sat too high). The logo, text, arrow and celebration lines move together, and nothing
+ * comes closer to the top edge than 3% of the short side.
  */
 export function layoutText(
   W: number,
@@ -101,7 +156,7 @@ export function layoutText(
   measures: Measures,
   reserve = 0,
 ): { rect: Rect; caption: Caption | null; note: Note | null } {
-  const out = layoutInFrame(W, H, art, spec, measures, reserve)
+  const out = centreOnBody(layoutInFrame(W, H, art, spec, measures, reserve), spec, W, H, reserve)
   if (reserve <= 0) return out
   const S = Math.min(W, H)
   // The highest point of anything drawn: the logo, the text, the arrow, the celebration lines.
@@ -111,14 +166,9 @@ export function layoutText(
   if (spec.marks !== false) {
     for (const m of landingMarks({ W, H, S, rect: out.rect, seed: spec.seed ?? 0, note: out.note, ui: true })) top = Math.min(top, m.start.y, m.start.y + m.dir.y * m.len)
   }
-  const lift = Math.max(0, Math.min(reserve * TOOLBAR_LIFT, top - 0.03 * S))
-  if (lift === 0) return out
-  const up = (p: Vec) => ({ x: p.x, y: p.y - lift })
-  return {
-    rect: { ...out.rect, y: out.rect.y - lift },
-    caption: out.caption && { ...out.caption, y: out.caption.y - lift },
-    note: out.note && { ...out.note, y: out.note.y - lift, arrow: out.note.arrow.map(up), heads: [out.note.heads[0].map(up), out.note.heads[1].map(up)] },
-  }
+  const toolbarTop = canvasUiLayout(W, H).toolbar.y
+  const lift = Math.max(0, Math.min(H / 2 - toolbarTop / 2, top - 0.03 * S))
+  return moveBy(out, -lift)
 }
 
 /**

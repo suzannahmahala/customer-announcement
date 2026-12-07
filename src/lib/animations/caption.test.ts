@@ -135,14 +135,14 @@ describe('with the tldraw UI on', () => {
     return (top + bottom) / 2
   }
 
-  it('moves the logo and plain text up by a third of the toolbar strip’s height, in every format', () => {
+  it('centres the logo and plain text between the top of the frame and the top of the toolbar, in every format', () => {
     const failures: string[] = []
     for (const f of FORMATS) {
       const reserve = canvasUiLayout(f.width, f.height).reserve
       for (const text of ['', 'Welcome to tldraw, Replit']) {
         for (const position of ['above', 'below'] as CaptionPosition[]) {
           const m = middle(f.width, f.height, text, position, reserve)
-          const expected = f.height / 2 - reserve / 3
+          const expected = canvasUiLayout(f.width, f.height).toolbar.y / 2
           if (Math.abs(m - expected) > 0.5) failures.push(`${f.ratio} ${position} ${text.length}: middle at ${Math.round(m)}, not ${Math.round(expected)}`)
         }
       }
@@ -152,5 +152,33 @@ describe('with the tldraw UI on', () => {
 
   it('leaves it centred in the whole frame when the UI is off', () => {
     for (const f of FORMATS) expect(middle(f.width, f.height, 'Welcome to tldraw, Replit', 'below', 0)).toBeCloseTo(f.height / 2, 5)
+  })
+})
+
+describe('centring by the logo’s body', () => {
+  // A logo whose bottom fifth is a thin tail (a descender): its body is the top 80%.
+  const body = { top: 0, bottom: 0.8 }
+  const logoOnly = (W: number, H: number, reserve: number) => {
+    const art = placeLogo(W, H, { width: 3.5, height: 1 }, 1)
+    return layoutText(W, H, art, { text: '', position: 'below', style: 'plain', color: '#000', body }, measures, reserve)
+  }
+  const middleOfBody = (rect: Rect) => rect.y + ((body.top + body.bottom) / 2) * rect.h
+
+  it('centres the body, not the outline, between the top and the toolbar when the tldraw UI is on', () => {
+    for (const f of FORMATS) {
+      const reserve = canvasUiLayout(f.width, f.height).reserve
+      expect(middleOfBody(logoOnly(f.width, f.height, reserve).rect)).toBeCloseTo(canvasUiLayout(f.width, f.height).toolbar.y / 2, 1)
+    }
+  })
+
+  it('centres the body in the whole frame when the UI is off', () => {
+    for (const f of FORMATS) expect(middleOfBody(logoOnly(f.width, f.height, 0).rect)).toBeCloseTo(f.height / 2, 1)
+  })
+
+  it('leaves a logo with no tail where it was', () => {
+    const art = placeLogo(1920, 1080, { width: 3.5, height: 1 }, 1)
+    const without = layoutText(1920, 1080, art, { text: '', position: 'below', style: 'plain', color: '#000' }, measures, 0)
+    const whole = layoutText(1920, 1080, art, { text: '', position: 'below', style: 'plain', color: '#000', body: { top: 0, bottom: 1 } }, measures, 0)
+    expect(whole.rect).toEqual(without.rect)
   })
 })

@@ -121,7 +121,7 @@ describe('handwritten note layout', () => {
 })
 
 describe('handwritten note keeps the logo centred', () => {
-  it('leaves the logo in the middle of the frame (raised by a third of the toolbar strip when it’s shown), in every format, above or below', () => {
+  it('leaves the logo in the middle of the frame (between the top and the toolbar when it’s shown), in every format, above or below', () => {
     const failures: string[] = []
     for (const f of FORMATS) {
       const { width: W, height: H } = f
@@ -133,7 +133,7 @@ describe('handwritten note keeps the logo centred', () => {
               const out = layoutText(W, H, art, { text, position, style: 'handwritten', color: '#000' }, measures, reserve)
               const cy = out.rect.y + out.rect.h / 2
               const cx = out.rect.x + out.rect.w / 2
-              if (Math.abs(cy - (H / 2 - reserve / 3)) > 0.5 || Math.abs(cx - W / 2) > 0.5) failures.push(`${f.ratio} ${aspect} ${position} ${Math.round(reserve)} ${text.length}: logo middle at ${Math.round(cy)}`)
+              if (Math.abs(cy - (reserve ? canvasUiLayout(W, H).toolbar.y / 2 : H / 2)) > 0.5 || Math.abs(cx - W / 2) > 0.5) failures.push(`${f.ratio} ${aspect} ${position} ${Math.round(reserve)} ${text.length}: logo middle at ${Math.round(cy)}`)
             }
           }
         }
@@ -170,7 +170,7 @@ describe('handwritten note without celebration lines', () => {
               const top = Math.min(out.rect.y, b.y, ...points.map((p) => p.y))
               const bottom = Math.max(out.rect.y + out.rect.h, b.y + b.h, ...points.map((p) => p.y))
               const dx = (left + right) / 2 - W / 2
-              const dy = (top + bottom) / 2 - (H / 2 - reserve / 3)
+              const dy = (top + bottom) / 2 - (reserve ? canvasUiLayout(W, H).toolbar.y / 2 : H / 2)
               if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) failures.push(`${label}: off centre by ${Math.round(dx)}, ${Math.round(dy)}`)
               if (left < 0 || right > W || top < 0.03 * Math.min(W, H) - 0.5 || bottom > H - reserve + 0.5) failures.push(`${label}: outside the frame or over the tldraw UI`)
               if (overlaps(b, out.rect)) failures.push(`${label}: note over the logo`)

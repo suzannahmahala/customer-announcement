@@ -1,4 +1,5 @@
 import { contrastRatio, hexToRgb, luminance, rgbToHex, saturation, type RGB } from './color'
+import { bodyRows } from './logoBody'
 
 /** Longest side of the rasterised logo. Large enough to stay crisp at 1920px output. */
 const MAX_RASTER = 2048
@@ -18,6 +19,8 @@ export interface PreparedLogo {
   isOpaque: boolean
   /** True for SVGs, which stay sharp at any size. */
   isSvg: boolean
+  /** The rows that carry the logo's weight, as fractions of its height (see `bodyRows`); the layout centres these. */
+  body: { top: number; bottom: number }
 }
 
 export const ACCEPTED_TYPES = 'image/svg+xml,image/png,.svg,.png'
@@ -104,10 +107,13 @@ export async function prepareLogo(blob: Blob): Promise<PreparedLogo> {
   let maxX = -1
   let maxY = -1
   let opaque = true
+  // How much ink each row has, for the logo's body.
+  const rowInk = new Array<number>(height).fill(0)
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const a = data[(y * width + x) * 4 + 3]
       if (a < 250) opaque = false
+      rowInk[y] += a
       if (a > 8) {
         if (x < minX) minX = x
         if (x > maxX) maxX = x
@@ -134,6 +140,7 @@ export async function prepareLogo(blob: Blob): Promise<PreparedLogo> {
     samples,
     isOpaque: opaque,
     isSvg: svg,
+    body: bodyRows(rowInk.slice(minY, maxY + 1)),
   }
 }
 

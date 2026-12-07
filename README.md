@@ -85,7 +85,7 @@ When the logo lands, a quick burst of hand-drawn marks in tldraw's colours celeb
 
 Pixel resolve (`pixels.ts`) and Shapes (`shapes.ts`) are set aside for now: their code is kept but they aren't offered.
 
-**The tldraw toolbar.** On by default: tldraw's bottom toolbar and the undo/redo bar above it, drawn over the canvas as in tldraw's own customer posts on X (`canvasUi.ts`). The logo and caption keep clear of it, and move up by a third of its height, so the space above them and the space down to the toolbar look even. It follows the canvas theme.
+**The tldraw toolbar.** On by default: tldraw's bottom toolbar and the undo/redo bar above it, drawn over the canvas as in tldraw's own customer posts on X (`canvasUi.ts`). The logo and caption keep clear of it, and are centred between the top of the frame and the top of the toolbar, so the gap above them equals the gap below. Logos are centred by their body, not their outline: thin tails such as the descender of a "p" don't count (`logoBody.ts`), so a wordmark doesn't look too high. It follows the canvas theme.
 
 **At rest.** After the logo lands, in every animation, it swells slowly by up to 4% and settles back to its own size a quarter of a second before the loop point, eased in and out like a breath (`logoSwell` in `frame.ts`). The landing marks on its corners move with it; the text and toolbar stay put. When there's less than 2 s between the landing and the loop point it swells proportionally less (Zoom, landing at 6.45 s, swells about 2%).
 
